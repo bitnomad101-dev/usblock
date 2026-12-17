@@ -33,16 +33,19 @@ También se puede configurar por variables de entorno:
 ## Compilar (en Windows)
 
 ```powershell
-cd agent\UsblockAgent
-dotnet publish -c Release -r win-x64 --self-contained false -o ..\publish
+# x64
+dotnet publish agent\UsblockAgent\UsblockAgent.csproj -c Release -r win-x64 --self-contained true -o .\publish\win-x64
+
+# x86 (32-bit)
+dotnet publish agent\UsblockAgent\UsblockAgent.csproj -c Release -r win-x86 --self-contained true -o .\publish\win-x86
 ```
 
 ## Instalador (MSI / Setup EXE) con wizard
 
 El proyecto `agent/UsblockAgent.Installer` (WixSharp) genera:
 
-- `UsblockAgent.msi`: instalador MSI (soporta UI y modo silencioso).
-- `UsblockAgent.exe` / Setup EXE: instalador con wizard.
+- `UsblockAgent-x64.msi` / `UsblockAgent-x86.msi`: instaladores MSI (soportan UI y modo silencioso).
+- `UsblockAgent-x64.exe` / `UsblockAgent-x86.exe`: instaladores con wizard.
 
 ### Instalación con wizard
 
@@ -57,7 +60,10 @@ El instalador registra el servicio de Windows **UsblockAgent** y escribe `appset
 ### Instalación silenciosa (MSI) por GPO/SCCM/Intune
 
 ```powershell
-msiexec /i UsblockAgent.msi /qn SERVER_URL="http://servidor:8000" ENROLL_TOKEN="TU_TOKEN" HEARTBEAT_SECONDS="60"
+msiexec /i UsblockAgent-x64.msi /qn SERVER_URL="http://servidor:8000" ENROLL_TOKEN="TU_TOKEN" HEARTBEAT_SECONDS="60"
+
+# 32-bit
+msiexec /i UsblockAgent-x86.msi /qn SERVER_URL="http://servidor:8000" ENROLL_TOKEN="TU_TOKEN" HEARTBEAT_SECONDS="60"
 ```
 
 Propiedades soportadas:

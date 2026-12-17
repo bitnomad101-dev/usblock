@@ -9,12 +9,23 @@ internal class Program
 {
     static void Main()
     {
+        var arch = (Environment.GetEnvironmentVariable("USBLOCK_ARCH") ?? "x64").Trim().ToLowerInvariant();
+        if (arch != "x64" && arch != "x86")
+        {
+            Console.Error.WriteLine($"USBLOCK_ARCH inválido: {arch}. Use x64 o x86.");
+            Environment.Exit(1);
+        }
+
+        var is64 = arch == "x64";
+        var platform = is64 ? Platform.x64 : Platform.x86;
+        var programFiles = is64 ? @"%ProgramFiles%\UsblockAgent" : @"%ProgramFiles%\UsblockAgent";
+
         // Path to published agent files (set by workflow or default relative path)
         var publishDir = Environment.GetEnvironmentVariable("USBLOCK_PUBLISH_DIR");
         if (string.IsNullOrWhiteSpace(publishDir))
         {
             publishDir = Path.GetFullPath(Path.Combine(
-                AppContext.BaseDirectory, "..", "..", "..", "..", "publish", "win-x64"));
+                AppContext.BaseDirectory, "..", "..", "..", "..", "publish", $"win-{arch}"));
         }
 
         if (!Directory.Exists(publishDir))
@@ -24,8 +35,8 @@ internal class Program
             Environment.Exit(1);
         }
 
-        var project = new ManagedProject("UsblockAgent",
-            new InstallDir(@"%ProgramFiles%\UsblockAgent",
+        var project = new ManagedProject($"UsblockAgent ({arch})",
+            new InstallDir(programFiles,
                 new Files(Path.Combine(publishDir, "*.*")),
                 new File(new Id("UsblockAgentExe"), Path.Combine(publishDir, "UsblockAgent.exe"),
                     new ServiceInstaller
@@ -51,15 +62,18 @@ internal class Program
             )
         );
 
-        project.GUID = new Guid("7D9A2D0A-5C2A-4D5E-9E7B-1F5D3A9C44B1");
+        // Stable upgrade code per architecture (product code auto/generated per build)
+        project.UpgradeCode = is64
+            ? new Guid("D6B2A1E4-9C3F-4A8D-8E21-5F7C9B0D1234")
+            : new Guid("9E4C1B7A-3D52-4F86-A2C1-7B8D0E5F3344");
         project.Version = ResolveVersion();
-        project.Platform = Platform.x64;
+        project.Platform = platform;
         project.InstallScope = InstallScope.perMachine;
         project.MajorUpgrade = MajorUpgrade.Default;
         project.ControlPanelInfo.Manufacturer = "usblock";
         project.ControlPanelInfo.ProductIcon = null;
         project.ControlPanelInfo.InstallLocation = "[INSTALLDIR]";
-        project.OutFileName = "UsblockAgent";
+        project.OutFileName = $"UsblockAgent-{arch}";
 
         // Public properties (can be passed via msiexec)
         project.Properties = new[]
@@ -69,7 +83,6 @@ internal class Program
             new Property("HEARTBEAT_SECONDS", "60")
         };
 
-        // Preserve properties across UI/silent modes
         project.DefaultRefAssemblies.Add(typeof(ManagedUI).Assembly.Location);
 
         // Wizard UI
@@ -98,7 +111,7 @@ internal class Program
         }
         catch (Exception ex)
         {
-            Console.Error.WriteLine($"No se pudo generar Setup EXE: {ex.Message}");
+            Console.Error.WriteLine($"No se pudo generar Setup EXE ({arch}): {ex.Message}");
             Console.Error.WriteLine("Se generó el MSI; el EXE es opcional.");
         }
     }
