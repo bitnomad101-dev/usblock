@@ -1,0 +1,39 @@
+{% extends "layout.html" %}
+{% block content %}
+<div class="card">
+  <div class="card-head">
+    <h3>Registro de eventos</h3>
+    <form method="get" action="/events" class="inline-form">
+      <select name="event_type">
+        <option value="">Todos los tipos</option>
+        {% for t in ['enroll','connected','disconnected','blocked','allowed','policy_applied','error'] %}
+        <option value="{{t}}" {% if event_type==t %}selected{% endif %}>{{t}}</option>
+        {% endfor %}
+      </select>
+      <button class="btn btn-sm" type="submit">Filtrar</button>
+    </form>
+  </div>
+  <table class="table">
+    <thead><tr><th>Fecha (UTC)</th><th>Equipo</th><th>Usuario Windows</th><th>Tipo</th><th>Dispositivo</th><th>Detalle</th></tr></thead>
+    <tbody>
+    {% for e in events %}
+      <tr>
+        <td class="mono small">{{ e.created_at.strftime('%Y-%m-%d %H:%M:%S') if e.created_at else '' }}</td>
+        <td>{{ e.hostname or (e.agent.hostname if e.agent else '-') }}</td>
+        <td>{{ e.windows_user or '-' }}</td>
+        <td><span class="badge badge-{{ e.event_type }}">{{ e.event_type }}</span></td>
+        <td class="small">
+          {% if e.device %}
+            {{ e.device.description or e.device.model or e.device.device_key }}
+            <div class="muted mono">{{ e.device.vid }}:{{ e.device.pid }} {{ e.device.serial }}</div>
+          {% else %}-{% endif %}
+        </td>
+        <td class="small mono">{{ e.details }}</td>
+      </tr>
+    {% else %}
+      <tr><td colspan="6" class="muted">Sin eventos.</td></tr>
+    {% endfor %}
+    </tbody>
+  </table>
+</div>
+{% endblock %}

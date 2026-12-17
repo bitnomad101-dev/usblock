@@ -1,0 +1,29 @@
+# Python
+__pycache__/
+*.pyc
+*.pyo
+*.pyd
+.venv/
+venv/
+*.db
+*.sqlite
+*.sqlite3
+
+# .NET
+bin/
+obj/
+*.user
+*.suo
+
+# OS/editor
+.DS_Store
+Thumbs.db
+.vscode/
+.idea/
+
+# Local data
+/data/
+server/usblock.db
+
+# Env
+.env

@@ -1,0 +1,64 @@
+{% extends "layout.html" %}
+{% block content %}
+<div class="grid-2">
+  <div class="card">
+    <div class="card-head"><h3>Políticas</h3></div>
+    <table class="table">
+      <thead><tr><th>ID</th><th>Nombre</th><th>Modo</th><th>Por defecto</th><th>Equipos</th><th>Acción</th></tr></thead>
+      <tbody>
+      {% for p in policies %}
+        <tr>
+          <td class="mono small">{{ p.id }}</td>
+          <td><strong>{{ p.name }}</strong><div class="muted small">{{ p.description }}</div></td>
+          <td><span class="badge badge-mode-{{p.mode}}">{{ p.mode }}</span></td>
+          <td>{{ 'Sí' if p.is_default else '-' }}</td>
+          <td>{{ p.agents|length }}</td>
+          <td>
+            {% if not p.is_default %}
+            <form method="post" action="/policies/{{p.id}}/default" class="inline-form">
+              <button class="btn btn-sm" type="submit">Hacer por defecto</button>
+            </form>
+            {% endif %}
+          </td>
+        </tr>
+      {% else %}
+        <tr><td colspan="6" class="muted">No hay políticas.</td></tr>
+      {% endfor %}
+      </tbody>
+    </table>
+  </div>
+
+  <div class="card">
+    <div class="card-head"><h3>Nueva política</h3></div>
+    <form method="post" action="/policies/create" class="form">
+      <label>Nombre
+        <input type="text" name="name" required placeholder="Ej: Bloqueo total">
+      </label>
+      <label>Modo
+        <select name="mode" required>
+          <option value="block">block - Bloquear almacenamiento USB</option>
+          <option value="read_only">read_only - Solo lectura</option>
+          <option value="allow_whitelist">allow_whitelist - Permitir solo autorizados</option>
+          <option value="allow_all">allow_all - Permitir todo (auditoría)</option>
+        </select>
+      </label>
+      <label>Descripción
+        <textarea name="description" rows="3" placeholder="Descripción opcional"></textarea>
+      </label>
+      <label class="check">
+        <input type="checkbox" name="is_default" value="1"> Establecer como política por defecto
+      </label>
+      <button type="submit" class="btn btn-primary">Crear política</button>
+    </form>
+    <div class="muted small mt">
+      <p><strong>Modos:</strong></p>
+      <ul>
+        <li><code>block</code>: bloquea dispositivos de almacenamiento USB.</li>
+        <li><code>read_only</code>: permite lectura, bloquea escritura.</li>
+        <li><code>allow_whitelist</code>: solo dispositivos en allowlist; el resto se bloquea.</li>
+        <li><code>allow_all</code>: permite todo y registra eventos (modo auditoría).</li>
+      </ul>
+    </div>
+  </div>
+</div>
+{% endblock %}

@@ -1,0 +1,48 @@
+<!doctype html>
+<html lang="es">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>{{ title }} - usblock</title>
+  <link rel="stylesheet" href="/static/style.css">
+</head>
+<body>
+  <div class="app">
+    <aside class="sidebar">
+      <div class="brand">
+        <div class="brand-mark">U</div>
+        <div>
+          <div class="brand-name">usblock</div>
+          <div class="brand-sub">Control de USB</div>
+        </div>
+      </div>
+      <nav>
+        <a href="/" class="nav-item {% if active=='dashboard' %}active{% endif %}">Dashboard</a>
+        <a href="/agents" class="nav-item {% if active=='agents' %}active{% endif %}">Equipos</a>
+        <a href="/devices" class="nav-item {% if active=='devices' %}active{% endif %}">Dispositivos</a>
+        <a href="/policies" class="nav-item {% if active=='policies' %}active{% endif %}">Políticas</a>
+        <a href="/events" class="nav-item {% if active=='events' %}active{% endif %}">Eventos</a>
+      </nav>
+      <div class="sidebar-foot">
+        <div class="muted small">Usuario: {{ admin.username }}</div>
+        <a href="/logout" class="nav-item logout">Cerrar sesión</a>
+      </div>
+    </aside>
+    <main class="main">
+      <header class="topbar">
+        <h1>{{ title }}</h1>
+        <div class="muted small">{{ now.strftime('%Y-%m-%d %H:%M UTC') if now else '' }}</div>
+      </header>
+      {% if msg %}
+      <div class="alert alert-ok">{{ msg }}</div>
+      {% endif %}
+      {% if error %}
+      <div class="alert alert-err">{{ error }}</div>
+      {% endif %}
+      <section class="content">
+        {% block content %}{% endblock %}
+      </section>
+    </main>
+  </div>
+</body>
+</html>

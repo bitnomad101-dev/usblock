@@ -1,0 +1,77 @@
+# usblock Agent (Windows)
+
+Agente de Windows para **usblock**. Se ejecuta como servicio, detecta dispositivos USB de almacenamiento, reporta eventos al servidor y aplica la política recibida.
+
+## Requisitos
+
+- Windows 10/11 (Pro/Enterprise recomendado)
+- .NET 8 SDK (para compilar) o runtime (para ejecutar)
+- Permisos de Administrador (necesario para aplicar políticas en el registro)
+
+## Configuración
+
+Editar `UsblockAgent/appsettings.json`:
+
+```json
+{
+  "Usblock": {
+    "ServerUrl": "http://TU-SERVIDOR:8000",
+    "EnrollToken": "change-this-enroll-token",
+    "HeartbeatSeconds": 60,
+    "DataDir": "C:\\ProgramData\\UsblockAgent"
+  }
+}
+```
+
+También se puede configurar por variables de entorno:
+
+- `USBLOCK_SERVER_URL`
+- `USBLOCK_ENROLL_TOKEN`
+- `USBLOCK_HEARTBEAT_SECONDS`
+- `USBLOCK_DATA_DIR`
+
+## Compilar (en Windows)
+
+```powershell
+cd agent\UsblockAgent
+dotnet publish -c Release -r win-x64 --self-contained false -o ..\publish
+```
+
+## Instalar como servicio (PowerShell como Administrador)
+
+```powershell
+# Copiar binarios a C:\Program Files\UsblockAgent
+New-Item -ItemType Directory -Force -Path "C:\Program Files\UsblockAgent" | Out-Null
+Copy-Item -Path ".\publish\*" -Destination "C:\Program Files\UsblockAgent" -Recurse -Force
+
+# Crear servicio
+sc.exe create UsblockAgent binPath= "C:\Program Files\UsblockAgent\UsblockAgent.exe" start= auto DisplayName= "Usblock Agent"
+sc.exe description UsblockAgent "Agente de control de dispositivos USB para usblock"
+sc.exe start UsblockAgent
+```
+
+## Desinstalar
+
+```powershell
+sc.exe stop UsblockAgent
+sc.exe delete UsblockAgent
+```
+
+## Qué hace el agente
+
+- Se enrola en el servidor con el `EnrollToken`.
+- Envía heartbeat cada N segundos y recibe la política vigente + allowlist.
+- Detecta dispositivos de almacenamiento USB conectados (WMI `Win32_DiskDrive`, `InterfaceType=USB`).
+- Reporta eventos: `enroll`, `connected`, `blocked`, `disconnected`, `policy_applied`, `error`.
+- Aplica la política localmente mediante registro de Windows:
+  - `block`: deshabilita `USBSTOR`, deniega dispositivos removibles (DeviceInstall Restrictions) y aplica denegación de lectura/escritura/ejecución para almacenamiento removible.
+  - `read_only`: habilita `USBSTOR` y aplica `Deny_Write` (lectura permitida, escritura bloqueada).
+  - `allow_all`: habilita `USBSTOR` y elimina restricciones.
+  - `allow_whitelist`: habilita `USBSTOR`, deniega dispositivos removibles por defecto y permite solo IDs autorizados (DeviceInstall Restrictions, con `DenyDeviceIDsRetroactive=1`). Si la allowlist está vacía, se comporta como `block`.
+
+## Notas importantes
+
+- El agente debe correr como **LocalSystem/Administrador** para modificar políticas de dispositivo.
+- Para un control más robusto ante usuarios administradores locales, se recomienda desplegar por GPO, proteger el servicio y monitorear el estado "offline" desde el panel.
+- Algunos dispositivos USB no exponen serial único; en esos casos la allowlist por VID/PID es menos precisa.
+- El enforcement por registro es efectivo para el MVP; una versión futura puede usar un minifiltro/kernel driver para control más granular.

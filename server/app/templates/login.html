@@ -1,0 +1,32 @@
+<!doctype html>
+<html lang="es">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Login - usblock</title>
+  <link rel="stylesheet" href="/static/style.css">
+</head>
+<body class="login-body">
+  <div class="login-card">
+    <div class="brand brand-login">
+      <div class="brand-mark">U</div>
+      <div>
+        <div class="brand-name">usblock</div>
+        <div class="brand-sub">Panel de administración</div>
+      </div>
+    </div>
+    <h2>Iniciar sesión</h2>
+    {% if error %}<div class="alert alert-err">{{ error }}</div>{% endif %}
+    <form method="post" action="/login" class="form">
+      <label>Usuario
+        <input type="text" name="username" required autofocus>
+      </label>
+      <label>Contraseña
+        <input type="password" name="password" required>
+      </label>
+      <button type="submit" class="btn btn-primary btn-block">Entrar</button>
+    </form>
+    <p class="muted small mt">Acceso restringido a administradores.</p>
+  </div>
+</body>
+</html>

@@ -1,0 +1,55 @@
+import os
+from fastapi import Request, HTTPException, Depends
+from itsdangerous import URLSafeSerializer, BadSignature
+from passlib.context import CryptContext
+from sqlalchemy.orm import Session
+from .db import get_db
+from .models import AdminUser
+
+pwd = CryptContext(schemes=["bcrypt"], deprecated="auto")
+SECRET = os.getenv("USBLOCK_SECRET", "change-this-secret-in-production")
+serializer = URLSafeSerializer(SECRET, salt="usblock-session")
+SESSION_COOKIE = "usblock_session"
+
+
+def hash_password(password: str) -> str:
+    return pwd.hash(password)
+
+
+def verify_password(password: str, hashed: str) -> bool:
+    return pwd.verify(password, hashed)
+
+
+def create_session(username: str) -> str:
+    return serializer.dumps({"u": username})
+
+
+def read_session(token: str) -> str | None:
+    try:
+        data = serializer.loads(token)
+        return data.get("u")
+    except BadSignature:
+        return None
+
+
+def get_current_admin(request: Request, db: Session = Depends(get_db)) -> AdminUser:
+    token = request.cookies.get(SESSION_COOKIE)
+    if not token:
+        raise HTTPException(status_code=401, detail="Not authenticated")
+    username = read_session(token)
+    if not username:
+        raise HTTPException(status_code=401, detail="Invalid session")
+    user = db.query(AdminUser).filter(AdminUser.username == username, AdminUser.is_active == True).first()  # noqa: E712
+    if not user:
+        raise HTTPException(status_code=401, detail="User not found")
+    return user
+
+
+def get_optional_admin(request: Request, db: Session) -> AdminUser | None:
+    token = request.cookies.get(SESSION_COOKIE)
+    if not token:
+        return None
+    username = read_session(token)
+    if not username:
+        return None
+    return db.query(AdminUser).filter(AdminUser.username == username, AdminUser.is_active == True).first()  # noqa: E712

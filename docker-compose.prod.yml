@@ -1,0 +1,35 @@
+services:
+  db:
+    image: postgres:16-alpine
+    container_name: usblock-db
+    environment:
+      - POSTGRES_DB=usblock
+      - POSTGRES_USER=usblock
+      - POSTGRES_PASSWORD=${POSTGRES_PASSWORD:-change-this-db-password}
+    volumes:
+      - usblock_pgdata:/var/lib/postgresql/data
+    restart: unless-stopped
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U usblock -d usblock"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+
+  server:
+    build: ./server
+    container_name: usblock-server
+    ports:
+      - "8000:8000"
+    environment:
+      - USBLOCK_DB_URL=postgresql+psycopg2://usblock:${POSTGRES_PASSWORD:-change-this-db-password}@db:5432/usblock
+      - USBLOCK_SECRET=${USBLOCK_SECRET:-change-this-secret-in-production}
+      - USBLOCK_ADMIN_USER=${USBLOCK_ADMIN_USER:-admin}
+      - USBLOCK_ADMIN_PASS=${USBLOCK_ADMIN_PASS:-admin123}
+      - USBLOCK_ENROLL_TOKEN=${USBLOCK_ENROLL_TOKEN:-change-this-enroll-token}
+    depends_on:
+      db:
+        condition: service_healthy
+    restart: unless-stopped
+
+volumes:
+  usblock_pgdata:

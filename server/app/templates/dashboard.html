@@ -1,0 +1,75 @@
+{% extends "layout.html" %}
+{% block content %}
+<div class="cards">
+  <div class="card stat">
+    <div class="stat-label">Equipos registrados</div>
+    <div class="stat-value">{{ stats.agents }}</div>
+    <div class="muted small">{{ stats.agents_online }} en línea</div>
+  </div>
+  <div class="card stat">
+    <div class="stat-label">Dispositivos vistos</div>
+    <div class="stat-value">{{ stats.devices }}</div>
+    <div class="muted small">{{ stats.devices_allowed }} autorizados</div>
+  </div>
+  <div class="card stat">
+    <div class="stat-label">Eventos (24h)</div>
+    <div class="stat-value">{{ stats.events_24h }}</div>
+    <div class="muted small">{{ stats.blocked_24h }} bloqueos</div>
+  </div>
+  <div class="card stat">
+    <div class="stat-label">Política por defecto</div>
+    <div class="stat-value small-val">{{ stats.default_policy }}</div>
+    <div class="muted small">Aplica a equipos sin política específica</div>
+  </div>
+</div>
+
+<div class="grid-2 mt">
+  <div class="card">
+    <div class="card-head">
+      <h3>Últimos eventos</h3>
+      <a href="/events" class="muted small">Ver todos</a>
+    </div>
+    <table class="table">
+      <thead><tr><th>Fecha</th><th>Equipo</th><th>Tipo</th><th>Dispositivo</th><th>Usuario</th></tr></thead>
+      <tbody>
+      {% for e in recent_events %}
+        <tr>
+          <td class="mono small">{{ e.created_at.strftime('%Y-%m-%d %H:%M:%S') if e.created_at else '' }}</td>
+          <td>{{ e.hostname or (e.agent.hostname if e.agent else '-') }}</td>
+          <td><span class="badge badge-{{ e.event_type }}">{{ e.event_type }}</span></td>
+          <td>{{ e.device.description or e.device.device_key if e.device else '-' }}</td>
+          <td>{{ e.windows_user or '-' }}</td>
+        </tr>
+      {% else %}
+        <tr><td colspan="5" class="muted">Sin eventos aún.</td></tr>
+      {% endfor %}
+      </tbody>
+    </table>
+  </div>
+
+  <div class="card">
+    <div class="card-head">
+      <h3>Equipos recientes</h3>
+      <a href="/agents" class="muted small">Ver todos</a>
+    </div>
+    <table class="table">
+      <thead><tr><th>Equipo</th><th>Último visto</th><th>Política</th><th>Estado</th></tr></thead>
+      <tbody>
+      {% for a in recent_agents %}
+        <tr>
+          <td>{{ a.hostname }}</td>
+          <td class="mono small">{{ a.last_seen.strftime('%Y-%m-%d %H:%M') if a.last_seen else 'Nunca' }}</td>
+          <td>{{ a.policy.name if a.policy else '(por defecto)' }}</td>
+          <td>
+            {% if a.is_online %}<span class="dot dot-ok"></span> En línea
+            {% else %}<span class="dot dot-off"></span> Offline{% endif %}
+          </td>
+        </tr>
+      {% else %}
+        <tr><td colspan="4" class="muted">No hay equipos registrados.</td></tr>
+      {% endfor %}
+      </tbody>
+    </table>
+  </div>
+</div>
+{% endblock %}
