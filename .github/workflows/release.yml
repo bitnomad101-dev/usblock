@@ -59,7 +59,7 @@ jobs:
           cache-to: type=gha,mode=max
 
   build-agent-windows:
-    name: Build Windows agent
+    name: Build Windows agent (zip + MSI + Setup EXE)
     runs-on: windows-latest
     defaults:
       run:
@@ -73,36 +73,83 @@ jobs:
         with:
           dotnet-version: '8.0.x'
 
-      - name: Restore
-        run: dotnet restore agent/UsblockAgent/UsblockAgent.csproj
-
-      - name: Publish (self-contained win-x64)
+      - name: Resolve version
+        id: ver
         run: |
           $version = "${{ github.event.release.tag_name }}"
           if ([string]::IsNullOrWhiteSpace($version)) { $version = "${{ inputs.tag }}" }
-          if ([string]::IsNullOrWhiteSpace($version)) { $version = "dev" }
+          if ([string]::IsNullOrWhiteSpace($version)) { $version = "0.0.0-dev" }
+          $clean = $version.TrimStart('v','V')
+          echo "version=$version" >> $env:GITHUB_OUTPUT
+          echo "clean=$clean" >> $env:GITHUB_OUTPUT
+          Write-Host "Version: $version ($clean)"
+
+      - name: Restore
+        run: |
+          dotnet restore agent/UsblockAgent/UsblockAgent.csproj
+          dotnet restore agent/UsblockAgent.Installer/UsblockAgent.Installer.csproj
+
+      - name: Publish agent (self-contained win-x64)
+        run: |
           dotnet publish agent/UsblockAgent/UsblockAgent.csproj `
             -c Release `
             -r win-x64 `
             --self-contained true `
             -p:PublishSingleFile=true `
             -p:IncludeNativeLibrariesForSelfExtract=true `
-            -p:Version=$($version.TrimStart('v')) `
-            -o artifacts/usblock-agent-win-x64
+            -p:Version=${{ steps.ver.outputs.clean }} `
+            -o agent/publish/win-x64
 
-      - name: Package zip
+      - name: Package portable zip
         run: |
           New-Item -ItemType Directory -Force -Path artifacts/dist | Out-Null
-          Compress-Archive -Path artifacts/usblock-agent-win-x64/* -DestinationPath artifacts/dist/usblock-agent-win-x64.zip -Force
+          Compress-Archive -Path agent/publish/win-x64/* -DestinationPath artifacts/dist/usblock-agent-win-x64.zip -Force
+
+      - name: Build MSI + Setup EXE (WixSharp)
+        env:
+          USBLOCK_PUBLISH_DIR: ${{ github.workspace }}/agent/publish/win-x64
+          USBLOCK_VERSION: ${{ steps.ver.outputs.clean }}
+        run: |
+          # Build and run the WixSharp installer builder
+          dotnet run --project agent/UsblockAgent.Installer/UsblockAgent.Installer.csproj -c Release
+          New-Item -ItemType Directory -Force -Path artifacts/dist | Out-Null
+          # WixSharp outputs to the project working dir; collect common outputs
+          $candidates = @(
+            "UsblockAgent.msi",
+            "UsblockAgent.exe",
+            "UsblockAgent-Setup.exe",
+            "agent/UsblockAgent.Installer/UsblockAgent.msi",
+            "agent/UsblockAgent.Installer/UsblockAgent.exe"
+          )
+          foreach ($c in $candidates) {
+            if (Test-Path $c) {
+              Copy-Item $c artifacts/dist/ -Force
+              Write-Host "Collected: $c"
+            }
+          }
+          # Also look for any generated msi/exe produced by WixSharp
+          Get-ChildItem -Path . -Recurse -Include *.msi | Where-Object { $_.FullName -notmatch "\\bin\\" -and $_.FullName -notmatch "\\obj\\" } | ForEach-Object {
+            Write-Host "Found MSI: $($_.FullName)"
+            Copy-Item $_.FullName artifacts/dist/ -Force
+          }
+          Get-ChildItem -Path agent/UsblockAgent.Installer -Recurse -Include *.exe | Where-Object { $_.Name -match "UsblockAgent" -and $_.Name -notmatch "Installer" } | ForEach-Object {
+            Write-Host "Found EXE: $($_.FullName)"
+            Copy-Item $_.FullName artifacts/dist/ -Force
+          }
+          Write-Host "Artifacts:"
+          Get-ChildItem artifacts/dist
 
       - name: Upload workflow artifact
         uses: actions/upload-artifact@v4
         with:
-          name: usblock-agent-win-x64
-          path: artifacts/dist/usblock-agent-win-x64.zip
+          name: usblock-agent-windows
+          path: artifacts/dist/*
 
-      - name: Upload asset to release
+      - name: Upload assets to release
         if: github.event_name == 'release'
         uses: softprops/action-gh-release@v2
         with:
-          files: artifacts/dist/usblock-agent-win-x64.zip
+          files: |
+            artifacts/dist/usblock-agent-win-x64.zip
+            artifacts/dist/*.msi
+            artifacts/dist/*.exe

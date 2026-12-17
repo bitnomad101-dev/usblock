@@ -37,6 +37,35 @@ cd agent\UsblockAgent
 dotnet publish -c Release -r win-x64 --self-contained false -o ..\publish
 ```
 
+## Instalador (MSI / Setup EXE) con wizard
+
+El proyecto `agent/UsblockAgent.Installer` (WixSharp) genera:
+
+- `UsblockAgent.msi`: instalador MSI (soporta UI y modo silencioso).
+- `UsblockAgent.exe` / Setup EXE: instalador con wizard.
+
+### Instalación con wizard
+
+Ejecuta el MSI/EXE y completa:
+
+- URL del servidor (`SERVER_URL`)
+- Token de enrolamiento (`ENROLL_TOKEN`)
+- Intervalo de heartbeat en segundos (`HEARTBEAT_SECONDS`)
+
+El instalador registra el servicio de Windows **UsblockAgent** y escribe `appsettings.json` con esos valores.
+
+### Instalación silenciosa (MSI) por GPO/SCCM/Intune
+
+```powershell
+msiexec /i UsblockAgent.msi /qn SERVER_URL="http://servidor:8000" ENROLL_TOKEN="TU_TOKEN" HEARTBEAT_SECONDS="60"
+```
+
+Propiedades soportadas:
+
+- `SERVER_URL` (default: `http://localhost:8000`)
+- `ENROLL_TOKEN` (default: `change-this-enroll-token`)
+- `HEARTBEAT_SECONDS` (default: `60`)
+
 ## Instalar como servicio (PowerShell como Administrador)
 
 ```powershell

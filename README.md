@@ -58,7 +58,16 @@ docker compose -f docker-compose.prod.yml up --build -d
 Al publicar un release en GitHub (`.github/workflows/release.yml`):
 
 - Se construye y publica la imagen Docker del servidor en GHCR: `ghcr.io/bitnomad101-dev/usblock-server:<tag>`.
-- Se compila el agente Windows (self-contained, win-x64) y se adjunta `usblock-agent-win-x64.zip` al release.
+- Se compila el agente Windows (self-contained, win-x64) y se adjunta al release:
+  - `usblock-agent-win-x64.zip` (portable)
+  - `UsblockAgent.msi` (instalador MSI, soporta parámetros)
+  - `UsblockAgent*.exe` (setup con wizard)
+
+Parámetros MSI para despliegue silencioso:
+
+```powershell
+msiexec /i UsblockAgent.msi /qn SERVER_URL="http://servidor:8000" ENROLL_TOKEN="TU_TOKEN" HEARTBEAT_SECONDS="60"
+```
 
 También se puede ejecutar manualmente con `workflow_dispatch`.
 
