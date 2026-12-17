@@ -53,6 +53,15 @@ docker compose -f docker-compose.prod.yml up --build -d
 - `allow_whitelist`: solo permite dispositivos autorizados.
 - `allow_all`: permite todo (modo auditoría).
 
+## Releases (CI)
+
+Al publicar un release en GitHub (`.github/workflows/release.yml`):
+
+- Se construye y publica la imagen Docker del servidor en GHCR: `ghcr.io/bitnomad101-dev/usblock-server:<tag>`.
+- Se compila el agente Windows (self-contained, win-x64) y se adjunta `usblock-agent-win-x64.zip` al release.
+
+También se puede ejecutar manualmente con `workflow_dispatch`.
+
 ## Estado del proyecto
 
 MVP funcional inicial:
