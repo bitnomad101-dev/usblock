@@ -146,30 +146,24 @@ public class PolicyApplier
     private void ClearRemovableDiskDeny()
     {
         var path = $@"{RemovableStorageRoot}\{RemovableDiskGuid}";
-        using var key = Registry.LocalMachine.CreateSubKey(path);
+        DeleteValues(path, "Deny_Read", "Deny_Write", "Deny_Execute");
+    }
+
+    private static void DeleteValues(string path, params string[] names)
+    {
+        using var key = Registry.LocalMachine.OpenSubKey(path, writable: true);
         if (key == null) return;
-        foreach (var name in new[] { "Deny_Read", "Deny_Write", "Deny_Execute" })
-        {
-            // set to 0 (explicit allow) rather than deleting, for predictability
-            key.SetValue(name, 0, RegistryValueKind.DWord);
-        }
+        if (names.Length == 0) names = key.GetValueNames();
+        foreach (var name in names)
+            key.DeleteValue(name, throwOnMissingValue: false);
     }
 
     private void ClearDeviceInstallRestrictions()
     {
-        using var key = Registry.LocalMachine.CreateSubKey(DeviceInstallRestrictions);
-        if (key == null) return;
-        key.SetValue("DenyRemovableDevices", 0, RegistryValueKind.DWord);
-        key.SetValue("AllowDeviceIDs", 0, RegistryValueKind.DWord);
-        key.SetValue("DenyDeviceIDs", 0, RegistryValueKind.DWord);
-        key.SetValue("DenyDeviceIDsRetroactive", 0, RegistryValueKind.DWord);
-
-        using var allow = Registry.LocalMachine.CreateSubKey(DeviceInstallRestrictions + @"\AllowDeviceIDs");
-        if (allow != null)
-        {
-            foreach (var name in allow.GetValueNames())
-                allow.DeleteValue(name, false);
-        }
+        DeleteValues(DeviceInstallRestrictions,
+            "DenyRemovableDevices", "AllowDeviceIDs", "DenyDeviceIDs", "DenyDeviceIDsRetroactive");
+        DeleteValues(DeviceInstallRestrictions + @"\AllowDeviceIDs");
+        DeleteValues(DeviceInstallRestrictions + @"\DenyDeviceIDs");
     }
 
     private void SetDeviceInstallAllowlist(List<AllowlistDevice> allowlist)

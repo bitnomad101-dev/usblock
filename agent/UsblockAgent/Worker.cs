@@ -1,3 +1,4 @@
+using System.Diagnostics;
 using System.Management;
 using System.Runtime.InteropServices;
 using System.Text.RegularExpressions;
@@ -61,7 +62,8 @@ public class Worker : BackgroundService
         var policy = await _api.HeartbeatAsync(ct);
         if (policy != null)
         {
-            var changed = _currentPolicy == null || PolicySignature(_currentPolicy) != PolicySignature(policy);
+            var previous = _currentPolicy;
+            var changed = previous == null || PolicySignature(previous) != PolicySignature(policy);
             _currentPolicy = policy;
             var result = _applier.Apply(policy);
             if (changed || result == "applied")
@@ -79,6 +81,42 @@ public class Worker : BackgroundService
                     }
                 }, ct);
             }
+
+            // Cuando cambia la política, re-evaluar dispositivos ya conectados para
+            // reportar su estado real bajo la nueva política.
+            if (changed)
+            {
+                _log.LogInformation("Política cambiada a {Mode}; reescaneando dispositivos.", policy.mode);
+                if (previous != null)
+                {
+                    TryRescanDevices();
+                    await Task.Delay(TimeSpan.FromSeconds(3), ct);
+                }
+                _seenConnected.Clear();
+                await ScanAndReport(ct, initial: false);
+            }
+        }
+    }
+
+    private void TryRescanDevices()
+    {
+        if (!RuntimeInformation.IsOSPlatform(OSPlatform.Windows))
+            return;
+        try
+        {
+            var psi = new ProcessStartInfo("pnputil.exe", "/scan-devices")
+            {
+                UseShellExecute = false,
+                CreateNoWindow = true,
+                RedirectStandardOutput = true,
+                RedirectStandardError = true
+            };
+            using var p = Process.Start(psi);
+            p?.WaitForExit(15000);
+        }
+        catch (Exception ex)
+        {
+            _log.LogDebug(ex, "No se pudo forzar reescaneo de dispositivos");
         }
     }
 
@@ -187,8 +225,9 @@ public class Worker : BackgroundService
         var list = new List<DeviceInfo>();
         try
         {
+            // USBSTOR cubre memorias/discos USB; algunas unidades reportan InterfaceType distinto.
             using var searcher = new ManagementObjectSearcher(
-                "SELECT DeviceID, PNPDeviceID, Caption, Model, Manufacturer, SerialNumber FROM Win32_DiskDrive WHERE InterfaceType='USB'");
+                "SELECT DeviceID, PNPDeviceID, Caption, Model, Manufacturer, SerialNumber FROM Win32_DiskDrive WHERE InterfaceType='USB' OR PNPDeviceID LIKE 'USBSTOR%'");
             foreach (ManagementObject disk in searcher.Get())
             {
                 var pnp = (disk["PNPDeviceID"] as string ?? "").Trim();
