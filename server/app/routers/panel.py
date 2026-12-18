@@ -77,7 +77,14 @@ def _base_ctx(request: Request, db: Session, active: str, title: str):
     admin = get_optional_admin(request, db)
     if not admin:
         return None, RedirectResponse("/login", status_code=302)
-    return {"admin": admin, "active": active, "title": title, "msg": request.query_params.get("msg"), "error": request.query_params.get("error")}, None
+    return {
+        "admin": admin,
+        "active": active,
+        "title": title,
+        "msg": request.query_params.get("msg"),
+        "error": request.query_params.get("error"),
+        "now_input": utcnow().strftime("%Y-%m-%dT%H:%M"),
+    }, None
 
 
 @router.get("/", response_class=HTMLResponse)
@@ -193,6 +200,33 @@ def devices_page(request: Request, db: Session = Depends(get_db)):
     return render(request, "devices.html", ctx)
 
 
+def parse_expiry(expires_at_raw: str, expires_hours_raw: str):
+    """Devuelve (datetime|None, error_msg). La fecha explícita prevalece sobre las horas."""
+    now = utcnow()
+    if expires_at_raw and expires_at_raw.strip():
+        raw = expires_at_raw.strip().replace("Z", "+00:00")
+        try:
+            parsed = datetime.fromisoformat(raw)
+        except ValueError:
+            return None, "Fecha de expiración inválida"
+        if parsed.tzinfo is None:
+            parsed = parsed.replace(tzinfo=timezone.utc)
+        else:
+            parsed = parsed.astimezone(timezone.utc)
+        if parsed <= now:
+            return None, "La fecha de expiración debe ser futura"
+        return parsed, None
+    if expires_hours_raw and expires_hours_raw.strip():
+        try:
+            hours = float(expires_hours_raw)
+            if hours <= 0:
+                raise ValueError("hours must be positive")
+            return now + timedelta(hours=hours), None
+        except ValueError:
+            return None, "Horas de expiración inválidas"
+    return None, None
+
+
 @router.post("/devices/{device_id}/allow")
 def device_allow(
     device_id: int,
@@ -200,6 +234,7 @@ def device_allow(
     scope: str = Form("global"),
     notes: str = Form(""),
     expires_hours: str = Form(""),
+    expires_at: str = Form(""),
     db: Session = Depends(get_db),
 ):
     admin = get_optional_admin(request, db)
@@ -209,15 +244,10 @@ def device_allow(
     if not device:
         return RedirectResponse("/devices?error=Dispositivo+no+encontrado", status_code=302)
 
-    expires_at = None
-    if expires_hours.strip():
-        try:
-            hours = float(expires_hours)
-            if hours <= 0:
-                raise ValueError("hours must be positive")
-            expires_at = utcnow() + timedelta(hours=hours)
-        except ValueError:
-            return RedirectResponse("/devices?error=Valor+de+expiraci%C3%B3n+inv%C3%A1lido", status_code=302)
+    expiry, error = parse_expiry(expires_at, expires_hours)
+    if error:
+        from urllib.parse import quote
+        return RedirectResponse(f"/devices?error={quote(error)}", status_code=302)
 
     # global only for MVP
     existing = db.query(AllowlistEntry).filter(
@@ -226,7 +256,7 @@ def device_allow(
     if existing:
         existing.notes = notes or existing.notes
         existing.approved_by = admin.username
-        existing.expires_at = expires_at
+        existing.expires_at = expiry
         existing.active = True
     else:
         entry = AllowlistEntry(
@@ -234,12 +264,88 @@ def device_allow(
             agent_id=None,
             approved_by=admin.username,
             notes=notes,
-            expires_at=expires_at,
+            expires_at=expiry,
             active=True,
         )
         db.add(entry)
     db.commit()
     return RedirectResponse("/devices?msg=Dispositivo+autorizado", status_code=302)
+
+
+@router.post("/devices/create")
+def device_create(
+    request: Request,
+    device_key: str = Form(...),
+    vid: str = Form(""),
+    pid: str = Form(""),
+    serial: str = Form(""),
+    vendor: str = Form(""),
+    model: str = Form(""),
+    description: str = Form(""),
+    device_class: str = Form("USBStorage"),
+    has_serial: str = Form(""),
+    db: Session = Depends(get_db),
+):
+    admin = get_optional_admin(request, db)
+    if not admin:
+        return RedirectResponse("/login", status_code=302)
+    from urllib.parse import quote
+    key = device_key.strip().upper()
+    if not key:
+        return RedirectResponse("/devices?error=" + quote("La clave de dispositivo es obligatoria"), status_code=302)
+    if db.query(Device).filter(Device.device_key == key).first():
+        return RedirectResponse("/devices?error=" + quote("Ya existe un dispositivo con esa clave"), status_code=302)
+
+    now = utcnow()
+    dev = Device(
+        device_key=key,
+        vid=vid.strip().upper(),
+        pid=pid.strip().upper(),
+        serial=serial.strip(),
+        vendor=vendor.strip(),
+        model=model.strip(),
+        description=description.strip() or f"Dispositivo manual {key}",
+        device_class=device_class.strip() or "USBStorage",
+        has_serial=has_serial == "1" and bool(serial.strip()),
+        first_seen=now,
+        last_seen=now,
+    )
+    db.add(dev)
+    db.flush()
+    db.add(Event(
+        agent_id=None,
+        device_id=dev.id,
+        event_type="device_added_manual",
+        hostname="manual",
+        windows_user=admin.username,
+        details={"device_key": key, "source": "panel"},
+    ))
+    db.commit()
+    return RedirectResponse("/devices?msg=Dispositivo+a%C3%B1adido", status_code=302)
+
+
+@router.post("/devices/{device_id}/delete")
+def device_delete(device_id: int, request: Request, db: Session = Depends(get_db)):
+    admin = get_optional_admin(request, db)
+    if not admin:
+        return RedirectResponse("/login", status_code=302)
+    device = db.query(Device).filter(Device.id == device_id).first()
+    if not device:
+        return RedirectResponse("/devices?error=Dispositivo+no+encontrado", status_code=302)
+
+    db.query(AllowlistEntry).filter(AllowlistEntry.device_id == device_id).delete(synchronize_session=False)
+    db.query(Event).filter(Event.device_id == device_id).update({Event.device_id: None}, synchronize_session=False)
+    db.add(Event(
+        agent_id=None,
+        device_id=None,
+        event_type="device_deleted_manual",
+        hostname="manual",
+        windows_user=admin.username,
+        details={"device_key": device.device_key},
+    ))
+    db.delete(device)
+    db.commit()
+    return RedirectResponse("/devices?msg=Dispositivo+eliminado", status_code=302)
 
 
 @router.post("/devices/{device_id}/revoke")
@@ -266,6 +372,30 @@ def allowlist_revoke(entry_id: int, request: Request, db: Session = Depends(get_
         row.active = False
         db.commit()
     return RedirectResponse("/devices?msg=Autorizaci%C3%B3n+revocada", status_code=302)
+
+
+@router.post("/allowlist/{entry_id}/expiry")
+def allowlist_set_expiry(
+    entry_id: int,
+    request: Request,
+    expires_at: str = Form(""),
+    expires_hours: str = Form(""),
+    db: Session = Depends(get_db),
+):
+    admin = get_optional_admin(request, db)
+    if not admin:
+        return RedirectResponse("/login", status_code=302)
+    row = db.query(AllowlistEntry).filter(AllowlistEntry.id == entry_id).first()
+    if not row:
+        return RedirectResponse("/devices?error=Autorizaci%C3%B3n+no+encontrada", status_code=302)
+    expiry, error = parse_expiry(expires_at, expires_hours)
+    if error:
+        from urllib.parse import quote
+        return RedirectResponse(f"/devices?error={quote(error)}", status_code=302)
+    row.expires_at = expiry
+    row.approved_by = admin.username
+    db.commit()
+    return RedirectResponse("/devices?msg=Expiraci%C3%B3n+actualizada", status_code=302)
 
 
 @router.get("/policies", response_class=HTMLResponse)

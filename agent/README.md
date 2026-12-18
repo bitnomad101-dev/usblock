@@ -35,9 +35,11 @@ También se puede configurar por variables de entorno:
 ```powershell
 # x64
 dotnet publish agent\UsblockAgent\UsblockAgent.csproj -c Release -r win-x64 --self-contained true -o .\publish\win-x64
+Copy-Item .\publish\win-x64\UsblockAgent.exe .\publish\win-x64\UsblockAgentGuard.exe -Force
 
 # x86 (32-bit)
 dotnet publish agent\UsblockAgent\UsblockAgent.csproj -c Release -r win-x86 --self-contained true -o .\publish\win-x86
+Copy-Item .\publish\win-x86\UsblockAgent.exe .\publish\win-x86\UsblockAgentGuard.exe -Force
 ```
 
 ## Instalador (MSI / Setup EXE) con wizard
@@ -45,7 +47,7 @@ dotnet publish agent\UsblockAgent\UsblockAgent.csproj -c Release -r win-x86 --se
 El proyecto `agent/UsblockAgent.Installer` (WixSharp) genera:
 
 - `UsblockAgent-x64.msi` / `UsblockAgent-x86.msi`: instaladores MSI (soportan UI y modo silencioso).
-- `UsblockAgent-x64.exe` / `UsblockAgent-x86.exe`: instaladores con wizard.
+- `UsblockAgent-SetupWizard-x64.exe` / `UsblockAgent-SetupWizard-x86.exe`: wizard que solicita parámetros y ejecuta el MSI.
 
 ### Instalación con wizard
 
@@ -55,7 +57,9 @@ Ejecuta el MSI/EXE y completa:
 - Token de enrolamiento (`ENROLL_TOKEN`)
 - Intervalo de heartbeat en segundos (`HEARTBEAT_SECONDS`)
 
-El instalador registra el servicio de Windows **UsblockAgent** y escribe `appsettings.json` con esos valores.
+El instalador registra los servicios de Windows **UsblockAgent** y **UsblockAgentGuard**, crea la tarea programada `UsblockAgentWatchdog` como SYSTEM y escribe `appsettings.json` con esos valores.
+
+Si un usuario con cuenta de administrador intenta detener `UsblockAgent`, el guard lo arranca de nuevo en menos de 5 segundos. Si también detiene el guard, la tarea SYSTEM lo restaura en menos de 1 minuto.
 
 ### Instalación silenciosa (MSI) por GPO/SCCM/Intune
 
@@ -87,9 +91,32 @@ sc.exe start UsblockAgent
 
 ## Desinstalar
 
+Si se instaló con el MSI, desinstálelo desde *Agregar o quitar programas* o con:
+
 ```powershell
+msiexec /x UsblockAgent-x64.msi /qn
+```
+
+El MSI elimina la tarea `UsblockAgentWatchdog`, retira ambos servicios y restablece el acceso USB normal (ver sección siguiente).
+
+Para una instalación manual sin MSI:
+
+```powershell
+schtasks /Delete /TN "UsblockAgentWatchdog" /F
+sc.exe stop UsblockAgentGuard
+sc.exe delete UsblockAgentGuard
 sc.exe stop UsblockAgent
 sc.exe delete UsblockAgent
+
+# Restablecer acceso USB
+reg add "HKLM\SYSTEM\CurrentControlSet\Services\USBSTOR" /v Start /t REG_DWORD /d 3 /f
+reg delete "HKLM\SOFTWARE\Policies\Microsoft\Windows\RemovableStorageDevices\{53f5630d-b6bf-11d0-94f2-00a0c91efb8b}" /v Deny_Read /f
+reg delete "HKLM\SOFTWARE\Policies\Microsoft\Windows\RemovableStorageDevices\{53f5630d-b6bf-11d0-94f2-00a0c91efb8b}" /v Deny_Write /f
+reg delete "HKLM\SOFTWARE\Policies\Microsoft\Windows\RemovableStorageDevices\{53f5630d-b6bf-11d0-94f2-00a0c91efb8b}" /v Deny_Execute /f
+reg delete "HKLM\SOFTWARE\Policies\Microsoft\Windows\DeviceInstall\Restrictions" /v DenyRemovableDevices /f
+reg delete "HKLM\SOFTWARE\Policies\Microsoft\Windows\DeviceInstall\Restrictions" /v AllowDeviceIDs /f
+reg delete "HKLM\SOFTWARE\Policies\Microsoft\Windows\DeviceInstall\Restrictions" /v DenyDeviceIDs /f
+reg delete "HKLM\SOFTWARE\Policies\Microsoft\Windows\DeviceInstall\Restrictions" /v DenyDeviceIDsRetroactive /f
 ```
 
 ## Qué hace el agente
@@ -107,6 +134,6 @@ sc.exe delete UsblockAgent
 ## Notas importantes
 
 - El agente debe correr como **LocalSystem/Administrador** para modificar políticas de dispositivo.
-- Para un control más robusto ante usuarios administradores locales, se recomienda desplegar por GPO, proteger el servicio y monitorear el estado "offline" desde el panel.
+- El guard y la tarea SYSTEM están pensados para que un administrador local no pueda dejar el servicio detenido de forma persistente; aun así, alguien con control total del equipo (ej. TrustedInstaller o arranque alternativo) podría eliminar los mecanismos. Monitoree también el estado "offline" desde el panel.
 - Algunos dispositivos USB no exponen serial único; en esos casos la allowlist por VID/PID es menos precisa.
 - El enforcement por registro es efectivo para el MVP; una versión futura puede usar un minifiltro/kernel driver para control más granular.

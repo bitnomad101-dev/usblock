@@ -1,5 +1,35 @@
 using UsblockAgent;
 
+var args = Environment.GetCommandLineArgs();
+bool Has(string flag) => args.Any(a => string.Equals(a, flag, StringComparison.OrdinalIgnoreCase));
+
+// Modo de restauración: lo usa el MSI durante la desinstalación.
+if (Has("--restore-access"))
+{
+    PolicyApplier.RestoreUsbAccess();
+    return;
+}
+
+// Modo vigilante: se ejecuta como servicio UsblockAgentGuard o desde la tarea SYSTEM.
+if (Has("--ensure-once"))
+{
+    GuardWorker.EnsureAllServices();
+    return;
+}
+
+var exeName = Path.GetFileNameWithoutExtension(Environment.ProcessPath ?? "UsblockAgent");
+if (Has("--guard") || exeName.Equals("UsblockAgentGuard", StringComparison.OrdinalIgnoreCase))
+{
+    var guardBuilder = Host.CreateApplicationBuilder(args);
+    guardBuilder.Services.AddWindowsService(options =>
+    {
+        options.ServiceName = "UsblockAgentGuard";
+    });
+    guardBuilder.Services.AddHostedService<GuardWorker>();
+    guardBuilder.Build().Run();
+    return;
+}
+
 var builder = Host.CreateApplicationBuilder(args);
 
 // Enable running as Windows Service

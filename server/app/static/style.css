@@ -103,8 +103,13 @@ nav { display: flex; flex-direction: column; gap: 4px; margin-top: 8px; }
 }
 .form input:focus, .form select:focus, .form textarea:focus { outline: 2px solid #cfe7e5; border-color: #7fbab6; }
 .form .check { flex-direction: row; align-items: center; gap: 8px; font-weight: 400; }
-.inline-form { display: inline-flex; gap: 6px; align-items: center; }
+.inline-form { display: inline-flex; gap: 6px; align-items: center; flex-wrap: wrap; }
 .input-sm { padding: 5px 8px; border: 1px solid #cfd8e2; border-radius: 6px; font-size: 12px; width: 140px; }
+.form-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(180px, 1fr)); gap: 10px; align-items: end; }
+.form-grid label { display: flex; flex-direction: column; gap: 4px; font-size: 12px; font-weight: 600; color: #33404d; }
+.form-grid .input-sm { width: 100%; }
+.form-grid .check { flex-direction: row; align-items: center; font-weight: 400; }
+.form-grid .btn { align-self: end; }
 
 .alert { padding: 10px 14px; border-radius: 8px; margin: 16px 28px 0; font-size: 14px; }
 .alert-ok { background: #eaf7f1; color: #1e6b4a; border: 1px solid #cde8d9; }

@@ -79,10 +79,60 @@ public class PolicyApplier
         return key?.GetValue(name) as int?;
     }
 
-    private void SetUsbStorStart(int value)
+    private static void SetUsbStorStart(int value)
     {
         // 3 = enabled/manual, 4 = disabled
         SetDword(@"SYSTEM\CurrentControlSet\Services\USBSTOR", "Start", value);
+    }
+
+    /// <summary>
+    /// Restablece el acceso USB normal al desinstalar el agente: elimina las
+    /// claves de directiva creadas por usblock y reactiva USBSTOR.
+    /// </summary>
+    public static void RestoreUsbAccess()
+    {
+        if (!RuntimeInformation.IsOSPlatform(OSPlatform.Windows))
+            return;
+
+        try
+        {
+            SetUsbStorStart(3); // manual = dispositivos USB utilizables
+
+            var removablePath = $@"{RemovableStorageRoot}\{RemovableDiskGuid}";
+            using (var key = Registry.LocalMachine.OpenSubKey(removablePath, writable: true))
+            {
+                if (key != null)
+                {
+                    foreach (var name in new[] { "Deny_Read", "Deny_Write", "Deny_Execute" })
+                        key.DeleteValue(name, throwOnMissingValue: false);
+                }
+            }
+
+            using (var key = Registry.LocalMachine.OpenSubKey(DeviceInstallRestrictions, writable: true))
+            {
+                if (key != null)
+                {
+                    foreach (var name in new[]
+                             {
+                                 "DenyRemovableDevices", "AllowDeviceIDs",
+                                 "DenyDeviceIDs", "DenyDeviceIDsRetroactive"
+                             })
+                        key.DeleteValue(name, throwOnMissingValue: false);
+                }
+            }
+
+            foreach (var sub in new[] { "AllowDeviceIDs", "DenyDeviceIDs" })
+            {
+                using var key = Registry.LocalMachine.OpenSubKey(DeviceInstallRestrictions + @"\" + sub, writable: true);
+                if (key == null) continue;
+                foreach (var name in key.GetValueNames())
+                    key.DeleteValue(name, throwOnMissingValue: false);
+            }
+        }
+        catch
+        {
+            // La desinstalación no debe fallar si no se puede escribir en el registro.
+        }
     }
 
     private void SetRemovableDiskDeny(bool denyRead, bool denyWrite, bool denyExecute)

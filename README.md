@@ -26,6 +26,33 @@ cp .env.example .env
 docker compose -f docker-compose.prod.yml up --build -d
 ```
 
+### LXC con systemd, nginx y SSL opcional
+
+Guía completa en [`deploy/lxc/README.md`](deploy/lxc/README.md). Resumen:
+
+```bash
+# En el host LXC (contenedor privilegiado/anidado)
+lxc launch ubuntu:22.04 usblock -c security.privileged=true -c security.nesting=true
+lxc exec usblock -- bash
+apt-get update && apt-get install -y git
+git clone https://github.com/bitnomad101-dev/usblock.git /opt/usblock-src
+cd /opt/usblock-src
+
+# HTTP
+USBLOCK_DOMAIN=usblock.local USBLOCK_SSL_MODE=none bash deploy/lxc/install.sh
+
+# HTTPS autofirmado
+USBLOCK_DOMAIN=usblock.local USBLOCK_SSL_MODE=self bash deploy/lxc/install.sh
+
+# HTTPS con certificado propio
+USBLOCK_DOMAIN=usblock.ejemplo.com USBLOCK_SSL_MODE=provided \
+  USBLOCK_SSL_CERT=/etc/ssl/usblock/fullchain.pem \
+  USBLOCK_SSL_KEY=/etc/ssl/usblock/privkey.pem \
+  bash deploy/lxc/install.sh
+```
+
+El script instala Docker + Compose, nginx, genera `/opt/usblock/.env`, crea `usblock.service` y arranca el stack. La imagen del servidor se toma de GHCR (`USBLOCK_VERSION`, por defecto `latest`) y solo escucha en `127.0.0.1:8000`.
+
 ### Variables de entorno (servidor)
 
 - `USBLOCK_ADMIN_USER` (default: `admin`)
@@ -45,6 +72,17 @@ docker compose -f docker-compose.prod.yml up --build -d
 5. El equipo aparece en **Equipos** y los USB detectados en **Dispositivos**.
 6. Autorizar dispositivos desde el panel (allowlist global).
 7. Revisar auditoría en **Eventos**.
+
+## Gestión manual y autorizaciones temporales
+
+En **Dispositivos** se puede:
+
+- **Añadir un dispositivo manualmente** con su clave estable (`USBSTOR\VID_xxxx&PID_yyyy\SERIAL`), VID/PID, serial y descripción. Queda en el inventario y puede autorizarse antes de que el agente lo detecte.
+- **Eliminar un dispositivo** del inventario. Se limpian sus autorizaciones y sus eventos quedan sin referencia al dispositivo (se conserva la auditoría).
+- **Autorizar por tiempo definido**: selector rápido (1 h, 4 h, 8 h, 24 h, 7 días, 30 días) o fecha/hora UTC exacta (`datetime-local`). La fecha/hora explícita prevalece sobre el selector.
+- **Modificar la expiración** de una autorización existente desde la tabla *Autorizaciones (allowlist)*, o revocarla.
+
+Las autorizaciones vencidas dejan de enviarse a los agentes automáticamente en el siguiente heartbeat (`GET/POST /api/agent/...`), sin necesidad de desactivar la fila manualmente.
 
 ## Modos de política
 
@@ -82,14 +120,34 @@ MVP funcional inicial:
 - [x] Registro de eventos
 - [x] Aplicación de política en Windows (registro, modo estricto para allow_whitelist)
 - [x] Despliegue con Docker Compose (dev SQLite / prod PostgreSQL)
+- [x] Despliegue en LXC con systemd + nginx (HTTP/HTTPS opcional)
+- [x] Dispositivos manuales (alta/baja desde el panel)
+- [x] Autorizaciones temporales por horas o fecha/hora exacta
+- [x] Protección del servicio del agente (guard + tarea SYSTEM)
+- [x] Restablecimiento de acceso USB al desinstalar
+- [x] Empaquetado MSI / wizard para Windows x64 y x86
 - [ ] Roles de admin (modelo listo, UI pendiente)
 - [ ] Integración AD/LDAP
-- [ ] Empaquetado MSI / despliegue GPO
 - [ ] Notificaciones (correo/webhook)
+
+## Seguridad del agente y desinstalación
+
+El MSI instala dos servicios:
+
+- `UsblockAgent`: aplica políticas, reporta eventos y hace heartbeat.
+- `UsblockAgentGuard`: vigila `UsblockAgent` cada 5 segundos y lo arranca si alguien lo detiene, incluso desde una cuenta con privilegios de administrador.
+
+Además crea la tarea programada `UsblockAgentWatchdog`, ejecutada como **SYSTEM** cada minuto, que arranca ambos servicios si también se detuvo el guard. Para evitar un bucle durante la desinstalación, el MSI elimina la tarea y restablece el acceso USB antes de retirar los servicios.
+
+Al desinstalar se restablece el funcionamiento normal de los dispositivos USB:
+
+- `USBSTOR\Start` vuelve a `3` (manual/habilitado).
+- Se eliminan `Deny_Read`, `Deny_Write` y `Deny_Execute` de la directiva de almacenamiento extraíble.
+- Se eliminan `DenyRemovableDevices`, `AllowDeviceIDs`, `DenyDeviceIDs` y `DenyDeviceIDsRetroactive` (y sus claves de listas) de `DeviceInstall\Restrictions`.
 
 ## Seguridad (producción)
 
-- Poner el servidor detrás de HTTPS (reverse proxy).
+- Poner el servidor detrás de HTTPS (reverse proxy; ver modo LXC con `SSL_MODE=self|provided`).
 - Cambiar `USBLOCK_SECRET`, credenciales admin y `USBLOCK_ENROLL_TOKEN`.
 - Restringir acceso al panel por red/VPN.
 - Rotar tokens de agentes si se comprometen.

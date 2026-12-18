@@ -1,0 +1,15 @@
+[Unit]
+Description=usblock server (Docker Compose dentro del LXC)
+After=docker.service network-online.target
+Requires=docker.service
+
+[Service]
+Type=oneshot
+RemainAfterExit=yes
+WorkingDirectory=__USBLOCK_DIR__
+ExecStart=/usr/bin/docker compose --env-file __USBLOCK_DIR__/.env -f __USBLOCK_DIR__/docker-compose.yml up -d
+ExecStop=/usr/bin/docker compose --env-file __USBLOCK_DIR__/.env -f __USBLOCK_DIR__/docker-compose.yml down
+TimeoutStartSec=0
+
+[Install]
+WantedBy=multi-user.target

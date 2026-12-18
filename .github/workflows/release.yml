@@ -104,6 +104,12 @@ jobs:
             -p:Version=${{ steps.ver.outputs.clean }} `
             -o agent/publish/win-${{ matrix.arch }}
 
+      # El mismo binario se usa como servicio vigilante (UsblockAgentGuard).
+      - name: Create guard executable
+        run: |
+          Copy-Item agent/publish/win-${{ matrix.arch }}/UsblockAgent.exe `
+            agent/publish/win-${{ matrix.arch }}/UsblockAgentGuard.exe -Force
+
       - name: Package portable zip
         run: |
           New-Item -ItemType Directory -Force -Path artifacts/dist | Out-Null

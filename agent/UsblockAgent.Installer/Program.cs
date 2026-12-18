@@ -1,9 +1,18 @@
 using System;
+using System.Collections.Generic;
+using System.Diagnostics;
 using System.Linq;
+using Microsoft.Win32;
 using WixSharp;
 
 internal class Program
 {
+    private const string UsbStorPath = @"SYSTEM\CurrentControlSet\Services\USBSTOR";
+    private const string RemovableDiskGuid = "{53f5630d-b6bf-11d0-94f2-00a0c91efb8b}";
+    private const string RemovableStorageRoot = @"SOFTWARE\Policies\Microsoft\Windows\RemovableStorageDevices";
+    private const string DeviceInstallRestrictions = @"SOFTWARE\Policies\Microsoft\Windows\DeviceInstall\Restrictions";
+    private const string WatchdogTaskName = "UsblockAgentWatchdog";
+
     static void Main()
     {
         var arch = (Environment.GetEnvironmentVariable("USBLOCK_ARCH") ?? "x64").Trim().ToLowerInvariant();
@@ -31,6 +40,10 @@ internal class Program
         }
 
         var serviceExePath = System.IO.Path.Combine(publishDir, "UsblockAgent.exe");
+        var guardExePath = System.IO.Path.Combine(publishDir, "UsblockAgentGuard.exe");
+        if (!System.IO.File.Exists(guardExePath))
+            System.IO.File.Copy(serviceExePath, guardExePath, true);
+
         var service = new WixSharp.File(serviceExePath);
         service.ServiceInstaller = new ServiceInstaller
         {
@@ -52,11 +65,34 @@ internal class Program
             ResetPeriodInDays = 1
         };
 
-        var entities = new System.Collections.Generic.List<WixEntity> { service };
+        var guard = new WixSharp.File(guardExePath);
+        guard.ServiceInstaller = new ServiceInstaller
+        {
+            Name = "UsblockAgentGuard",
+            DisplayName = "Usblock Agent Guard",
+            Description = "Vigilante que impide detener el agente usblock",
+            Arguments = "--guard",
+            StartOn = SvcEvent.Install,
+            StopOn = SvcEvent.InstallUninstall_Wait,
+            RemoveOn = SvcEvent.Uninstall_Wait,
+            Start = SvcStartType.auto,
+            DelayedAutoStart = false,
+            Type = SvcType.ownProcess,
+            Account = "LocalSystem",
+            Vital = true,
+            FirstFailureActionType = FailureActionType.restart,
+            SecondFailureActionType = FailureActionType.restart,
+            ThirdFailureActionType = FailureActionType.restart,
+            RestartServiceDelayInSeconds = 60,
+            ResetPeriodInDays = 1
+        };
+
+        var entities = new List<WixEntity> { service, guard };
         foreach (var f in System.IO.Directory.GetFiles(publishDir).OrderBy(x => x))
         {
             var name = System.IO.Path.GetFileName(f);
             if (string.Equals(name, "UsblockAgent.exe", StringComparison.OrdinalIgnoreCase)) continue;
+            if (string.Equals(name, "UsblockAgentGuard.exe", StringComparison.OrdinalIgnoreCase)) continue;
             entities.Add(new WixSharp.File(f));
         }
 
@@ -87,7 +123,7 @@ internal class Program
             new Property("HEARTBEAT_SECONDS", "60") { AttributesDefinition = "Secure=yes" }
         };
 
-        // Write configuration after files are installed
+        project.BeforeInstall += Project_BeforeInstall;
         project.AfterInstall += Project_AfterInstall;
 
         var msiPath = Compiler.BuildMsi(project);
@@ -115,9 +151,21 @@ internal class Program
         return new Version(0, 1, 0);
     }
 
+    static void Project_BeforeInstall(SetupEventArgs e)
+    {
+        // Se elimina antes de que MSI intente detener los servicios: evita que
+        // la tarea SYSTEM los vuelva a arrancar durante la desinstalación.
+        if (e.IsUninstalling)
+            DeleteWatchdogTask(e);
+    }
+
     static void Project_AfterInstall(SetupEventArgs e)
     {
-        if (e.IsUninstalling) return;
+        if (e.IsUninstalling)
+        {
+            RestoreUsbAccess();
+            return;
+        }
 
         try
         {
@@ -154,11 +202,81 @@ internal class Program
 
             var dataDir = @"C:\ProgramData\UsblockAgent";
             try { System.IO.Directory.CreateDirectory(dataDir); } catch { /* best effort */ }
+
+            CreateWatchdogTask(e, installDir);
         }
         catch (Exception ex)
         {
-            e.Session.Log($"[usblock] Error escribiendo configuración: {ex}");
+            e.Session.Log($"[usblock] Error en configuración posterior a la instalación: {ex}");
         }
+    }
+
+    static void CreateWatchdogTask(SetupEventArgs e, string installDir)
+    {
+        var exe = System.IO.Path.Combine(installDir.TrimEnd('\\'), "UsblockAgentGuard.exe");
+        // Outer quotes are for schtasks; inner quotes protect the path with spaces.
+        var tr = "\"\\\"" + exe + "\\\" --ensure-once\"";
+        var args = $"/Create /TN \"{WatchdogTaskName}\" /TR {tr} /SC MINUTE /MO 1 /RU SYSTEM /RL HIGHEST /F";
+        RunProcess(e, "schtasks.exe", args);
+    }
+
+    static void DeleteWatchdogTask(SetupEventArgs e)
+    {
+        RunProcess(e, "schtasks.exe", $"/Delete /TN \"{WatchdogTaskName}\" /F");
+    }
+
+    static void RunProcess(SetupEventArgs e, string file, string arguments)
+    {
+        try
+        {
+            var psi = new ProcessStartInfo(file, arguments)
+            {
+                UseShellExecute = false,
+                CreateNoWindow = true,
+                WindowStyle = ProcessWindowStyle.Hidden
+            };
+            using var p = Process.Start(psi);
+            p?.WaitForExit(15000);
+        }
+        catch (Exception ex)
+        {
+            e.Session.Log($"[usblock] No se pudo ejecutar {file}: {ex.Message}");
+        }
+    }
+
+    static void RestoreUsbAccess()
+    {
+        try
+        {
+            // 3 = manual/enabled: los dispositivos USB vuelven a funcionar con normalidad.
+            SetDword(UsbStorPath, "Start", 3);
+
+            var removable = $@"{RemovableStorageRoot}\{RemovableDiskGuid}";
+            DeleteValues(removable, "Deny_Read", "Deny_Write", "Deny_Execute");
+            DeleteValues(DeviceInstallRestrictions,
+                "DenyRemovableDevices", "AllowDeviceIDs", "DenyDeviceIDs", "DenyDeviceIDsRetroactive");
+            DeleteValues(DeviceInstallRestrictions + @"\AllowDeviceIDs");
+            DeleteValues(DeviceInstallRestrictions + @"\DenyDeviceIDs");
+        }
+        catch
+        {
+            // La desinstalación no debe fallar si no se puede escribir en el registro.
+        }
+    }
+
+    static void SetDword(string path, string name, int value)
+    {
+        using var key = Registry.LocalMachine.CreateSubKey(path);
+        key?.SetValue(name, value, RegistryValueKind.DWord);
+    }
+
+    static void DeleteValues(string path, params string[] names)
+    {
+        using var key = Registry.LocalMachine.OpenSubKey(path, writable: true);
+        if (key == null) return;
+        if (names.Length == 0) names = key.GetValueNames();
+        foreach (var name in names)
+            key.DeleteValue(name, throwOnMissingValue: false);
     }
 
     static string EscapeJson(string value)
