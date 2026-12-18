@@ -61,7 +61,7 @@ Al publicar un release en GitHub (`.github/workflows/release.yml`):
 - Se compila el agente Windows para **x64 y x86** (self-contained) y se adjunta al release:
   - `usblock-agent-win-x64.zip` / `usblock-agent-win-x86.zip` (portable)
   - `UsblockAgent-x64.msi` / `UsblockAgent-x86.msi` (instalador MSI, soporta parámetros)
-  - `UsblockAgent-x64.exe` / `UsblockAgent-x86.exe` (setup con wizard)
+  - `UsblockAgent-SetupWizard-x64.exe` / `UsblockAgent-SetupWizard-x86.exe` (wizard para instalar el MSI con parámetros)
 
 Parámetros MSI para despliegue silencioso:
 

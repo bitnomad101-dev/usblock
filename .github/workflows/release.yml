@@ -109,6 +109,18 @@ jobs:
           New-Item -ItemType Directory -Force -Path artifacts/dist | Out-Null
           Compress-Archive -Path agent/publish/win-${{ matrix.arch }}/* -DestinationPath artifacts/dist/usblock-agent-win-${{ matrix.arch }}.zip -Force
 
+      - name: Publish setup wizard exe
+        run: |
+          dotnet publish agent/UsblockAgent.SetupWizard/UsblockAgent.SetupWizard.csproj `
+            -c Release `
+            -r win-${{ matrix.arch }} `
+            --self-contained true `
+            -p:PublishSingleFile=true `
+            -p:Version=${{ steps.ver.outputs.clean }} `
+            -o agent/publish/wizard-win-${{ matrix.arch }}
+          New-Item -ItemType Directory -Force -Path artifacts/dist | Out-Null
+          Copy-Item agent/publish/wizard-win-${{ matrix.arch }}/UsblockAgent-SetupWizard.exe artifacts/dist/UsblockAgent-SetupWizard-${{ matrix.arch }}.exe -Force
+
       - name: Build MSI + Setup EXE (WixSharp)
         env:
           USBLOCK_PUBLISH_DIR: ${{ github.workspace }}/agent/publish/win-${{ matrix.arch }}
@@ -158,4 +170,4 @@ jobs:
           files: |
             artifacts/dist/usblock-agent-win-${{ matrix.arch }}.zip
             artifacts/dist/UsblockAgent-${{ matrix.arch }}.msi
-            artifacts/dist/UsblockAgent-${{ matrix.arch }}.exe
+            artifacts/dist/UsblockAgent-SetupWizard-${{ matrix.arch }}.exe
