@@ -127,6 +127,7 @@ jobs:
           wix --version
           wix extension add -g WixToolset.Util.wixext/5.0.2
           wix extension add -g WixToolset.UI.wixext/5.0.2
+          wix eula accept wix7
 
       - name: Build MSI + Setup EXE (WixSharp)
         env:
@@ -153,8 +154,11 @@ jobs:
 
           # Fallback: collect any generated msi/exe
           Get-ChildItem -Path . -Recurse -Include *.msi | Where-Object { $_.FullName -notmatch "\\bin\\" -and $_.FullName -notmatch "\\obj\\" } | ForEach-Object {
-            Copy-Item $_.FullName (Join-Path artifacts/dist $_.Name) -Force
-            Write-Host "Found MSI: $($_.FullName)"
+            $dest = Join-Path artifacts/dist $_.Name
+            if ([System.IO.Path]::GetFullPath($_.FullName) -ne [System.IO.Path]::GetFullPath($dest)) {
+              Copy-Item $_.FullName $dest -Force
+              Write-Host "Found MSI: $($_.FullName)"
+            }
           }
           Get-ChildItem -Path agent/UsblockAgent.Installer -Recurse -Include *.exe | Where-Object { $_.Name -like "UsblockAgent*" -and $_.Name -notlike "*Installer*" } | ForEach-Object {
             Copy-Item $_.FullName (Join-Path artifacts/dist $_.Name) -Force
