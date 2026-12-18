@@ -120,8 +120,9 @@ internal class Program
         project.MajorUpgrade = MajorUpgrade.Default;
         project.ControlPanelInfo.Manufacturer = "usblock";
         project.ControlPanelInfo.InstallLocation = "[INSTALLDIR]";
-        project.ControlPanelInfo.NoModify = true;
-        project.ControlPanelInfo.NoRepair = false;
+        project.ControlPanelInfo.DisplayName = "Usblock Agent";
+        project.ControlPanelInfo.Publisher = "bitnomad101-dev";
+        project.ControlPanelInfo.HelpLink = "https://github.com/bitnomad101-dev/usblock";
         project.ControlPanelInfo.Comments = "Agente de control de dispositivos USB para usblock";
         project.ControlPanelInfo.UrlInfoAbout = "https://github.com/bitnomad101-dev/usblock";
         project.OutFileName = $"UsblockAgent-{arch}";
@@ -133,6 +134,37 @@ internal class Program
             new Property("ENROLL_TOKEN", "change-this-enroll-token") { AttributesDefinition = "Secure=yes" },
             new Property("HEARTBEAT_SECONDS", "60") { AttributesDefinition = "Secure=yes" }
         };
+
+        // Ensure ARP entry properties are set at cost finalize to guarantee
+        // the application appears correctly in "Add or Remove Programs"
+        project.Actions.Add(new SetPropertyAction
+        {
+            Id = new Id("Set_ARPDisplayName"),
+            PropName = "ARPDisplayName",
+            PropValue = project.ControlPanelInfo.DisplayName,
+            Step = Step.CostFinalize
+        });
+        project.Actions.Add(new SetPropertyAction
+        {
+            Id = new Id("Set_ARPPublisher"),
+            PropName = "ARPPublisherName",
+            PropValue = project.ControlPanelInfo.Publisher,
+            Step = Step.CostFinalize
+        });
+        project.Actions.Add(new SetPropertyAction
+        {
+            Id = new Id("Set_ARPHelpLink"),
+            PropName = "ARPHelpLink",
+            PropValue = project.ControlPanelInfo.HelpLink,
+            Step = Step.CostFinalize
+        });
+        project.Actions.Add(new SetPropertyAction
+        {
+            Id = new Id("Set_ARPComments"),
+            PropName = "ARPComments",
+            PropValue = project.ControlPanelInfo.Comments,
+            Step = Step.CostFinalize
+        });
 
         project.BeforeInstall += Project_BeforeInstall;
         project.AfterInstall += Project_AfterInstall;
