@@ -100,8 +100,15 @@ internal class Program
         WixExtension.UI.PreferredVersion = "5.0.2";
         WixExtension.Util.PreferredVersion = "5.0.2";
 
-        var project = new ManagedProject("UsblockAgent",
-            new Dir(@"%ProgramFiles%\UsblockAgent", entities.ToArray())
+        var project = new ManagedProject("Usblock Agent",
+            new Dir(@"%ProgramFiles%\UsblockAgent", entities.ToArray()),
+            new Dir(@"%ProgramMenu%\Usblock Agent",
+                new ExeFileShortcut("Desinstalar Usblock Agent", "[SystemFolder]msiexec.exe", "/x [ProductCode]")
+                {
+                    WorkingDirectory = "[SystemFolder]",
+                    Description = "Desinstala Usblock Agent y restablece el acceso USB"
+                }
+            )
         );
 
         project.UpgradeCode = is64
@@ -113,6 +120,10 @@ internal class Program
         project.MajorUpgrade = MajorUpgrade.Default;
         project.ControlPanelInfo.Manufacturer = "usblock";
         project.ControlPanelInfo.InstallLocation = "[INSTALLDIR]";
+        project.ControlPanelInfo.NoModify = true;
+        project.ControlPanelInfo.NoRepair = false;
+        project.ControlPanelInfo.Comments = "Agente de control de dispositivos USB para usblock";
+        project.ControlPanelInfo.UrlInfoAbout = "https://github.com/bitnomad101-dev/usblock";
         project.OutFileName = $"UsblockAgent-{arch}";
 
         // Public properties (can be passed via msiexec)

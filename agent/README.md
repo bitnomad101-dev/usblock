@@ -51,13 +51,12 @@ El proyecto `agent/UsblockAgent.Installer` (WixSharp) genera:
 
 ### Instalación con wizard
 
-Ejecuta el MSI/EXE y completa:
+Ejecuta `UsblockAgent-SetupWizard-x64.exe` (o x86) y elige:
 
-- URL del servidor (`SERVER_URL`)
-- Token de enrolamiento (`ENROLL_TOKEN`)
-- Intervalo de heartbeat en segundos (`HEARTBEAT_SECONDS`)
+1. **Instalar o actualizar**: pide URL del servidor, token y heartbeat, y ejecuta el MSI.
+2. **Desinstalar**: ejecuta el MSI en modo desinstalación (requiere el MSI en la misma carpeta).
 
-El instalador registra los servicios de Windows **UsblockAgent** y **UsblockAgentGuard**, crea la tarea programada `UsblockAgentWatchdog` como SYSTEM y escribe `appsettings.json` con esos valores.
+El instalador registra los servicios de Windows **UsblockAgent** y **UsblockAgentGuard**, crea la tarea programada `UsblockAgentWatchdog` como SYSTEM y escribe `appsettings.json` con esos valores. También crea una entrada en **Inicio > Configuración > Aplicaciones > Usblock Agent** y un acceso en **Menú Inicio > Usblock Agent** para desinstalar.
 
 Si un usuario con cuenta de administrador intenta detener `UsblockAgent`, el guard lo arranca de nuevo en menos de 5 segundos. Si también detiene el guard, la tarea SYSTEM lo restaura en menos de 1 minuto.
 
@@ -91,10 +90,15 @@ sc.exe start UsblockAgent
 
 ## Desinstalar
 
-Si se instaló con el MSI, desinstálelo desde *Agregar o quitar programas* o con:
+Si se instaló con el MSI, desinstálelo desde:
+
+- **Inicio > Configuración > Aplicaciones > Usblock Agent** (recomendado)
+- **Menú Inicio > Usblock Agent > Desinstalar Usblock Agent**
+- El wizard (`UsblockAgent-SetupWizard-*.exe`, opción **Desinstalar**, con el MSI en la misma carpeta)
+- Línea de comandos:
 
 ```powershell
-msiexec /x UsblockAgent-x64.msi /qn
+msiexec /x UsblockAgent-x64.msi
 ```
 
 El MSI elimina la tarea `UsblockAgentWatchdog`, retira ambos servicios y restablece el acceso USB normal (ver sección siguiente).
