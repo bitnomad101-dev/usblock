@@ -87,6 +87,16 @@ internal class Program
         project.AfterInstall += Project_AfterInstall;
 
         var msiPath = Compiler.BuildMsi(project);
+        if (string.IsNullOrWhiteSpace(msiPath))
+        {
+            var expected = System.IO.Path.Combine(Environment.CurrentDirectory, $"{project.OutFileName}.msi");
+            if (System.IO.File.Exists(expected)) msiPath = expected;
+        }
+        if (string.IsNullOrWhiteSpace(msiPath) || !System.IO.File.Exists(msiPath))
+        {
+            Console.Error.WriteLine("Error: no se generó el archivo MSI.");
+            Environment.Exit(1);
+        }
         Console.WriteLine($"MSI generado: {msiPath}");
     }
 

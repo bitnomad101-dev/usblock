@@ -123,8 +123,10 @@ jobs:
 
       - name: Install WiX Toolset (for WixSharp v4)
         run: |
-          dotnet tool install --global wix --version 5.0.2
+          dotnet tool install --global wix --version 7.0.1
           wix --version
+          wix extension add -g WixToolset.Util.wixext
+          wix extension add -g WixToolset.UI.wixext
 
       - name: Build MSI + Setup EXE (WixSharp)
         env:
