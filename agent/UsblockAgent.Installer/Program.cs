@@ -60,6 +60,10 @@ internal class Program
             entities.Add(new WixSharp.File(f));
         }
 
+        // Lock WiX extension versions to match the WiX tool installed in CI.
+        WixExtension.UI.PreferredVersion = "5.0.2";
+        WixExtension.Util.PreferredVersion = "5.0.2";
+
         var project = new ManagedProject("UsblockAgent",
             new Dir(@"%ProgramFiles%\UsblockAgent", entities.ToArray())
         );
