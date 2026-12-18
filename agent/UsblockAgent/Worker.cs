@@ -65,35 +65,59 @@ public class Worker : BackgroundService
             var previous = _currentPolicy;
             var changed = previous == null || PolicySignature(previous) != PolicySignature(policy);
             _currentPolicy = policy;
-            var result = _applier.Apply(policy);
-            if (changed || result == "applied")
+
+            // Si el agente está inactivo, desactivar todas las restricciones para
+            // permitir el uso normal de USB en todos los dispositivos.
+            if (!policy.is_active)
             {
+                _log.LogInformation("Agente inactivo; desactivando todas las restricciones de USB.");
+                _applier.DisableAllRestrictions();
+                _currentPolicy = null;
                 await _api.SendEventsAsync(new[]
                 {
                     new EventIn {
                         event_type = "policy_applied",
                         windows_user = Environment.UserName,
                         details = new Dictionary<string, object?> {
-                            ["policy_name"] = policy.name,
-                            ["policy_mode"] = policy.mode,
-                            ["result"] = result
+                            ["policy_name"] = "Sin política (agente inactivo)",
+                            ["policy_mode"] = "inactive",
+                            ["result"] = "applied"
                         }
                     }
                 }, ct);
             }
-
-            // Cuando cambia la política, re-evaluar dispositivos ya conectados para
-            // reportar su estado real bajo la nueva política.
-            if (changed)
+            else
             {
-                _log.LogInformation("Política cambiada a {Mode}; reescaneando dispositivos.", policy.mode);
-                if (previous != null)
+                var result = _applier.Apply(policy);
+                if (changed || result == "applied")
                 {
-                    TryRescanDevices();
-                    await Task.Delay(TimeSpan.FromSeconds(3), ct);
+                    await _api.SendEventsAsync(new[]
+                    {
+                        new EventIn {
+                            event_type = "policy_applied",
+                            windows_user = Environment.UserName,
+                            details = new Dictionary<string, object?> {
+                                ["policy_name"] = policy.name,
+                                ["policy_mode"] = policy.mode,
+                                ["result"] = result
+                            }
+                        }
+                    }, ct);
                 }
-                _seenConnected.Clear();
-                await ScanAndReport(ct, initial: false);
+
+                // Cuando cambia la política, re-evaluar dispositivos ya conectados para
+                // reportar su estado real bajo la nueva política.
+                if (changed)
+                {
+                    _log.LogInformation("Política cambiada a {Mode}; reescaneando dispositivos.", policy.mode);
+                    if (previous != null)
+                    {
+                        TryRescanDevices();
+                        await Task.Delay(TimeSpan.FromSeconds(3), ct);
+                    }
+                    _seenConnected.Clear();
+                    await ScanAndReport(ct, initial: false);
+                }
             }
         }
     }

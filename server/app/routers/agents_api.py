@@ -91,6 +91,7 @@ class HeartbeatRequest(BaseModel):
     os_version: str = ""
     agent_version: str = ""
     ip: str = ""
+    is_active: bool = True
 
 
 class DeviceIn(BaseModel):
@@ -170,7 +171,7 @@ def heartbeat(req: HeartbeatRequest, request: Request, authorization: Optional[s
     agent.last_ip = req.ip or (request.client.host if request.client else agent.last_ip)
     db.commit()
     pol = get_effective_policy(agent, db)
-    return {"ok": True, "policy": policy_payload(pol, db, agent)}
+    return {"ok": True, "policy": policy_payload(pol, db, agent), "is_active": agent.is_active}
 
 
 @router.get("/policy")

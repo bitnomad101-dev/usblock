@@ -159,6 +159,56 @@ public class PolicyApplier
     }
 
     private void ClearDeviceInstallRestrictions()
+    private static void DisableAllRestrictions()
+    {
+        // Disable all device restrictions, allowing normal USB usage
+        SetUsbStorStart(3);
+
+        // Clear RemovableStorageDevices policies
+        var removablePath = @"SOFTWARE\Policies\Microsoft\Windows\RemovableStorageDevices";
+        using (var key = Registry.LocalMachine.OpenSubKey(removablePath, writable: true))
+        {
+            if (key != null)
+            {
+                foreach (var name in new[] { "Deny_Read", "Deny_Write", "Deny_Execute" })
+                    key.DeleteValue(name, throwOnMissingValue: false);
+            }
+        }
+
+        // Clear DeviceInstall\Restrictions
+        using (var key = Registry.LocalMachine.CreateSubKey(@"SOFTWARE\Policies\Microsoft\Windows\DeviceInstall\Restrictions"))
+        {
+            if (key != null)
+            {
+                key.SetValue("DenyRemovableDevices", 0, RegistryValueKind.DWord);
+                key.SetValue("AllowDeviceIDs", 0, RegistryValueKind.DWord);
+                key.SetValue("DenyDeviceIDs", 0, RegistryValueKind.DWord);
+                key.SetValue("DenyDeviceIDsRetroactive", 0, RegistryValueKind.DWord);
+            }
+        }
+
+        // Clear DeviceInstall\Restrictions\AllowDeviceIDs
+        using (var allow = Registry.LocalMachine.CreateSubKey(@"SOFTWARE\Policies\Microsoft\Windows\DeviceInstall\Restrictions\AllowDeviceIDs"))
+        {
+            if (allow != null)
+            {
+                foreach (var name in allow.GetValueNames())
+                    allow.DeleteValue(name, false);
+            }
+        }
+
+        // Clear DeviceInstall\Restrictions\DenyDeviceIDs
+        using (var deny = Registry.LocalMachine.CreateSubKey(@"SOFTWARE\Policies\Microsoft\Windows\DeviceInstall\Restrictions\DenyDeviceIDs"))
+        {
+            if (deny != null)
+            {
+                foreach (var name in deny.GetValueNames())
+                    deny.DeleteValue(name, false);
+            }
+        }
+
+        _log.LogInformation("Todas las restricciones de dispositivo desactivadas; se permite el uso normal de USB.");
+    }
     {
         DeleteValues(DeviceInstallRestrictions,
             "DenyRemovableDevices", "AllowDeviceIDs", "DenyDeviceIDs", "DenyDeviceIDsRetroactive");
