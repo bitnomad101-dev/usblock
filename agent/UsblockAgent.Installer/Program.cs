@@ -30,7 +30,8 @@ internal class Program
             Environment.Exit(1);
         }
 
-        var service = new WixSharp.File(System.IO.Path.Combine(publishDir, "UsblockAgent.exe"));
+        var serviceExePath = System.IO.Path.Combine(publishDir, "UsblockAgent.exe");
+        var service = new WixSharp.File(serviceExePath);
         service.ServiceInstaller = new ServiceInstaller
         {
             Name = "UsblockAgent",
@@ -51,11 +52,16 @@ internal class Program
             ResetPeriodInDays = 1
         };
 
-        var project = new Project($"UsblockAgent",
-            new Dir(@"%ProgramFiles%\UsblockAgent",
-                new Files(System.IO.Path.Combine(publishDir, "*.*")),
-                service
-            )
+        var entities = new System.Collections.Generic.List<WixEntity> { service };
+        foreach (var f in System.IO.Directory.GetFiles(publishDir).OrderBy(x => x))
+        {
+            var name = System.IO.Path.GetFileName(f);
+            if (string.Equals(name, "UsblockAgent.exe", StringComparison.OrdinalIgnoreCase)) continue;
+            entities.Add(new WixSharp.File(f));
+        }
+
+        var project = new ManagedProject("UsblockAgent",
+            new Dir(@"%ProgramFiles%\UsblockAgent", entities.ToArray())
         );
 
         project.UpgradeCode = is64
@@ -102,9 +108,9 @@ internal class Program
         try
         {
             var installDir = e.InstallDir;
-            var serverUrl = e.Session.Property("SERVER_URL");
-            var enrollToken = e.Session.Property("ENROLL_TOKEN");
-            var heartbeat = e.Session.Property("HEARTBEAT_SECONDS");
+            var serverUrl = e.Session["SERVER_URL"];
+            var enrollToken = e.Session["ENROLL_TOKEN"];
+            var heartbeat = e.Session["HEARTBEAT_SECONDS"];
 
             if (string.IsNullOrWhiteSpace(serverUrl)) serverUrl = "http://localhost:8000";
             if (string.IsNullOrWhiteSpace(enrollToken)) enrollToken = "change-this-enroll-token";
