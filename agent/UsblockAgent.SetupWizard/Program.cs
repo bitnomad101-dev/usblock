@@ -54,15 +54,15 @@ if (!string.IsNullOrWhiteSpace(confirm) && confirm.Trim().ToLowerInvariant().Sta
     return;
 }
 
-var args = $"/i \"{msiPath}\" SERVER_URL=\"{serverUrl}\" ENROLL_TOKEN=\"{enrollToken}\" HEARTBEAT_SECONDS=\"{hb}\"";
+var msiArgs = $"/i \"{msiPath}\" SERVER_URL=\"{serverUrl}\" ENROLL_TOKEN=\"{enrollToken}\" HEARTBEAT_SECONDS=\"{hb}\"";
 Console.WriteLine();
-Console.WriteLine("Ejecutando: msiexec " + args);
+Console.WriteLine("Ejecutando: msiexec " + msiArgs);
 Console.WriteLine("(Puede solicitar permisos de administrador)");
 
 var psi = new ProcessStartInfo
 {
     FileName = "msiexec",
-    Arguments = args,
+    Arguments = msiArgs,
     UseShellExecute = true,
     Verb = "runas" // elevate
 };
