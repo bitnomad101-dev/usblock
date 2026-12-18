@@ -1,7 +1,7 @@
 using UsblockAgent;
 
-var args = Environment.GetCommandLineArgs();
-bool Has(string flag) => args.Any(a => string.Equals(a, flag, StringComparison.OrdinalIgnoreCase));
+var cliArgs = Environment.GetCommandLineArgs();
+bool Has(string flag) => cliArgs.Any(a => string.Equals(a, flag, StringComparison.OrdinalIgnoreCase));
 
 // Modo de restauración: lo usa el MSI durante la desinstalación.
 if (Has("--restore-access"))
