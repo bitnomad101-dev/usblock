@@ -135,36 +135,16 @@ internal class Program
             new Property("HEARTBEAT_SECONDS", "60") { AttributesDefinition = "Secure=yes" }
         };
 
-        // Ensure ARP entry properties are set at cost finalize to guarantee
-        // the application appears correctly in "Add or Remove Programs"
-        project.Actions.Add(new SetPropertyAction
+        // Add ARP (Add/Remove Programs) visible properties.
+        // In WixSharp v4 these are mapped from ControlPanelInfo, but we also
+        // expose them explicitly so the MSI always has them set.
+        project.Properties = project.Properties.Concat(new[]
         {
-            Id = new Id("Set_ARPDisplayName"),
-            PropName = "ARPDisplayName",
-            PropValue = project.ControlPanelInfo.DisplayName,
-            Step = Step.CostFinalize
-        });
-        project.Actions.Add(new SetPropertyAction
-        {
-            Id = new Id("Set_ARPPublisher"),
-            PropName = "ARPPublisherName",
-            PropValue = project.ControlPanelInfo.Publisher,
-            Step = Step.CostFinalize
-        });
-        project.Actions.Add(new SetPropertyAction
-        {
-            Id = new Id("Set_ARPHelpLink"),
-            PropName = "ARPHelpLink",
-            PropValue = project.ControlPanelInfo.HelpLink,
-            Step = Step.CostFinalize
-        });
-        project.Actions.Add(new SetPropertyAction
-        {
-            Id = new Id("Set_ARPComments"),
-            PropName = "ARPComments",
-            PropValue = project.ControlPanelInfo.Comments,
-            Step = Step.CostFinalize
-        });
+            new Property("ARPDisplayName", project.ControlPanelInfo.DisplayName) { AttributesDefinition = "Secure=no" },
+            new Property("ARPPublisherName", project.ControlPanelInfo.Publisher) { AttributesDefinition = "Secure=no" },
+            new Property("ARPHelpLink", project.ControlPanelInfo.HelpLink) { AttributesDefinition = "Secure=no" },
+            new Property("ARPComments", project.ControlPanelInfo.Comments) { AttributesDefinition = "Secure=no" },
+        }).ToArray();
 
         project.BeforeInstall += Project_BeforeInstall;
         project.AfterInstall += Project_AfterInstall;
