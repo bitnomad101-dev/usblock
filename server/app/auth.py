@@ -11,6 +11,16 @@ SECRET = os.getenv("USBLOCK_SECRET", "change-this-secret-in-production")
 serializer = URLSafeSerializer(SECRET, salt="usblock-session")
 SESSION_COOKIE = "usblock_session"
 
+# Jerarquía de roles: viewer < operator < admin
+ROLE_RANKS = {"viewer": 0, "operator": 1, "admin": 2}
+VALID_ROLES = tuple(ROLE_RANKS.keys())
+
+
+def role_at_least(user: AdminUser, role: str) -> bool:
+    """Comprueba que el usuario tenga al menos el rol indicado."""
+    current = ROLE_RANKS.get((user.role or "viewer").lower(), 0)
+    return current >= ROLE_RANKS.get(role, 99)
+
 
 def hash_password(password: str) -> str:
     return pwd.hash(password)

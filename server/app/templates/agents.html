@@ -2,8 +2,13 @@
 {% block content %}
 <div class="card">
   <div class="card-head">
-    <h3>Equipos</h3>
-    <div class="muted small">Token de enrolamiento: <code>{{ enroll_token }}</code> (configurar en agente)</div>
+    <div>
+      <h3>Equipos</h3>
+      <div class="muted small">Estado y política asignada de cada estación Windows.</div>
+    </div>
+    {% if can_manage %}
+    <div class="muted small">Token de enrolamiento: <code>{{ enroll_token }}</code></div>
+    {% endif %}
   </div>
   <table class="table">
     <thead><tr><th>ID</th><th>Hostname</th><th>IP</th><th>SO</th><th>Versión agente</th><th>Último visto</th><th>Política</th><th>Estado</th><th>Acción</th></tr></thead>
@@ -17,23 +22,31 @@
         <td class="mono small">{{ a.agent_version or '-' }}</td>
         <td class="mono small">{{ a.last_seen.strftime('%Y-%m-%d %H:%M:%S') if a.last_seen else 'Nunca' }}</td>
         <td>
+          {% if can_manage %}
           <form method="post" action="/agents/{{a.id}}/policy" class="inline-form">
-            <select name="policy_id" onchange="this.form.submit()">
+            <select name="policy_id" class="input-sm" onchange="this.form.submit()">
               <option value="" {% if not a.policy_id %}selected{% endif %}>(Por defecto)</option>
               {% for p in policies %}
               <option value="{{p.id}}" {% if a.policy_id==p.id %}selected{% endif %}>{{p.name}} ({{p.mode}})</option>
               {% endfor %}
             </select>
           </form>
+          {% else %}
+            <span class="muted small">{{ a.policy.name if a.policy else 'Por defecto' }}</span>
+          {% endif %}
         </td>
         <td>
           {% if a.is_online %}<span class="dot dot-ok"></span> En línea
           {% else %}<span class="dot dot-off"></span> Offline{% endif %}
         </td>
         <td>
+          {% if can_manage %}
           <form method="post" action="/agents/{{a.id}}/toggle" class="inline-form">
             <button class="btn btn-sm" type="submit">{{ 'Desactivar' if a.is_active else 'Activar' }}</button>
           </form>
+          {% else %}
+            <span class="muted small">{{ 'Activo' if a.is_active else 'Inactivo' }}</span>
+          {% endif %}
         </td>
       </tr>
     {% else %}

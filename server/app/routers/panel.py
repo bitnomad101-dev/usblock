@@ -1,5 +1,6 @@
 import os
 from datetime import datetime, timezone, timedelta
+from urllib.parse import quote
 from fastapi import APIRouter, Depends, Request, Form
 from fastapi.responses import HTMLResponse, RedirectResponse
 from fastapi.templating import Jinja2Templates
@@ -7,7 +8,8 @@ from sqlalchemy.orm import Session
 from ..db import get_db
 from ..models import AdminUser, Agent, Device, Policy, AllowlistEntry, Event
 from ..auth import (
-    verify_password, create_session, get_optional_admin, SESSION_COOKIE
+    verify_password, hash_password, create_session, get_optional_admin,
+    role_at_least, VALID_ROLES, SESSION_COOKIE
 )
 
 router = APIRouter()
@@ -32,11 +34,26 @@ def is_online(agent: Agent) -> bool:
     return ls >= online_cutoff()
 
 
-def require_admin(request: Request, db: Session):
-    admin = get_optional_admin(request, db)
-    if not admin:
-        return None
-    return admin
+def require_role(request: Request, db: Session, min_role: str = "viewer"):
+    """Devuelve (usuario, None) o (None, respuesta de redirección)."""
+    user = get_optional_admin(request, db)
+    if not user:
+        return None, RedirectResponse("/login", status_code=302)
+    if not role_at_least(user, min_role):
+        return None, RedirectResponse(
+            "/?error=No+tienes+permisos+para+esta+acci%C3%B3n", status_code=302
+        )
+    return user, None
+
+
+def active_admin_count(db: Session, exclude_id: int | None = None) -> int:
+    q = db.query(AdminUser).filter(
+        AdminUser.is_active == True,  # noqa: E712
+        AdminUser.role == "admin",
+    )
+    if exclude_id is not None:
+        q = q.filter(AdminUser.id != exclude_id)
+    return q.count()
 
 
 def render(request: Request, name: str, ctx: dict):
@@ -84,6 +101,8 @@ def _base_ctx(request: Request, db: Session, active: str, title: str):
         "msg": request.query_params.get("msg"),
         "error": request.query_params.get("error"),
         "now_input": utcnow().strftime("%Y-%m-%dT%H:%M"),
+        "can_manage": role_at_least(admin, "operator"),
+        "is_admin": role_at_least(admin, "admin"),
     }, None
 
 
@@ -144,9 +163,9 @@ def agents_page(request: Request, db: Session = Depends(get_db)):
 
 @router.post("/agents/{agent_id}/policy")
 def agent_set_policy(agent_id: int, request: Request, policy_id: str = Form(""), db: Session = Depends(get_db)):
-    admin = get_optional_admin(request, db)
-    if not admin:
-        return RedirectResponse("/login", status_code=302)
+    admin, denied = require_role(request, db, "operator")
+    if denied:
+        return denied
     agent = db.query(Agent).filter(Agent.id == agent_id).first()
     if agent:
         agent.policy_id = int(policy_id) if policy_id else None
@@ -156,9 +175,9 @@ def agent_set_policy(agent_id: int, request: Request, policy_id: str = Form(""),
 
 @router.post("/agents/{agent_id}/toggle")
 def agent_toggle(agent_id: int, request: Request, db: Session = Depends(get_db)):
-    admin = get_optional_admin(request, db)
-    if not admin:
-        return RedirectResponse("/login", status_code=302)
+    admin, denied = require_role(request, db, "operator")
+    if denied:
+        return denied
     agent = db.query(Agent).filter(Agent.id == agent_id).first()
     if agent:
         agent.is_active = not agent.is_active
@@ -237,16 +256,15 @@ def device_allow(
     expires_at: str = Form(""),
     db: Session = Depends(get_db),
 ):
-    admin = get_optional_admin(request, db)
-    if not admin:
-        return RedirectResponse("/login", status_code=302)
+    admin, denied = require_role(request, db, "operator")
+    if denied:
+        return denied
     device = db.query(Device).filter(Device.id == device_id).first()
     if not device:
         return RedirectResponse("/devices?error=Dispositivo+no+encontrado", status_code=302)
 
     expiry, error = parse_expiry(expires_at, expires_hours)
     if error:
-        from urllib.parse import quote
         return RedirectResponse(f"/devices?error={quote(error)}", status_code=302)
 
     # global only for MVP
@@ -286,10 +304,9 @@ def device_create(
     has_serial: str = Form(""),
     db: Session = Depends(get_db),
 ):
-    admin = get_optional_admin(request, db)
-    if not admin:
-        return RedirectResponse("/login", status_code=302)
-    from urllib.parse import quote
+    admin, denied = require_role(request, db, "operator")
+    if denied:
+        return denied
     key = device_key.strip().upper()
     if not key:
         return RedirectResponse("/devices?error=" + quote("La clave de dispositivo es obligatoria"), status_code=302)
@@ -326,9 +343,9 @@ def device_create(
 
 @router.post("/devices/{device_id}/delete")
 def device_delete(device_id: int, request: Request, db: Session = Depends(get_db)):
-    admin = get_optional_admin(request, db)
-    if not admin:
-        return RedirectResponse("/login", status_code=302)
+    admin, denied = require_role(request, db, "operator")
+    if denied:
+        return denied
     device = db.query(Device).filter(Device.id == device_id).first()
     if not device:
         return RedirectResponse("/devices?error=Dispositivo+no+encontrado", status_code=302)
@@ -350,9 +367,9 @@ def device_delete(device_id: int, request: Request, db: Session = Depends(get_db
 
 @router.post("/devices/{device_id}/revoke")
 def device_revoke(device_id: int, request: Request, scope: str = Form("global"), db: Session = Depends(get_db)):
-    admin = get_optional_admin(request, db)
-    if not admin:
-        return RedirectResponse("/login", status_code=302)
+    admin, denied = require_role(request, db, "operator")
+    if denied:
+        return denied
     rows = db.query(AllowlistEntry).filter(
         AllowlistEntry.device_id == device_id, AllowlistEntry.agent_id == None, AllowlistEntry.active == True  # noqa: E711,E712
     ).all()
@@ -364,9 +381,9 @@ def device_revoke(device_id: int, request: Request, scope: str = Form("global"),
 
 @router.post("/allowlist/{entry_id}/revoke")
 def allowlist_revoke(entry_id: int, request: Request, db: Session = Depends(get_db)):
-    admin = get_optional_admin(request, db)
-    if not admin:
-        return RedirectResponse("/login", status_code=302)
+    admin, denied = require_role(request, db, "operator")
+    if denied:
+        return denied
     row = db.query(AllowlistEntry).filter(AllowlistEntry.id == entry_id).first()
     if row:
         row.active = False
@@ -382,15 +399,14 @@ def allowlist_set_expiry(
     expires_hours: str = Form(""),
     db: Session = Depends(get_db),
 ):
-    admin = get_optional_admin(request, db)
-    if not admin:
-        return RedirectResponse("/login", status_code=302)
+    admin, denied = require_role(request, db, "operator")
+    if denied:
+        return denied
     row = db.query(AllowlistEntry).filter(AllowlistEntry.id == entry_id).first()
     if not row:
         return RedirectResponse("/devices?error=Autorizaci%C3%B3n+no+encontrada", status_code=302)
     expiry, error = parse_expiry(expires_at, expires_hours)
     if error:
-        from urllib.parse import quote
         return RedirectResponse(f"/devices?error={quote(error)}", status_code=302)
     row.expires_at = expiry
     row.approved_by = admin.username
@@ -417,9 +433,9 @@ def policy_create(
     is_default: str = Form(""),
     db: Session = Depends(get_db),
 ):
-    admin = get_optional_admin(request, db)
-    if not admin:
-        return RedirectResponse("/login", status_code=302)
+    admin, denied = require_role(request, db, "operator")
+    if denied:
+        return denied
     if mode not in {"block", "read_only", "allow_all", "allow_whitelist"}:
         return RedirectResponse("/policies?error=Modo+inv%C3%A1lido", status_code=302)
     existing = db.query(Policy).filter(Policy.name == name).first()
@@ -436,9 +452,9 @@ def policy_create(
 
 @router.post("/policies/{policy_id}/default")
 def policy_set_default(policy_id: int, request: Request, db: Session = Depends(get_db)):
-    admin = get_optional_admin(request, db)
-    if not admin:
-        return RedirectResponse("/login", status_code=302)
+    admin, denied = require_role(request, db, "operator")
+    if denied:
+        return denied
     p = db.query(Policy).filter(Policy.id == policy_id).first()
     if p:
         db.query(Policy).update({Policy.is_default: False})
@@ -458,3 +474,155 @@ def events_page(request: Request, event_type: str = "", db: Session = Depends(ge
     events = q.limit(300).all()
     ctx.update({"events": events, "event_type": event_type})
     return render(request, "events.html", ctx)
+
+
+# ---------------------------------------------------------------------------
+# Usuarios y roles
+# ---------------------------------------------------------------------------
+
+@router.get("/users", response_class=HTMLResponse)
+def users_page(request: Request, db: Session = Depends(get_db)):
+    ctx, redir = _base_ctx(request, db, "users", "Usuarios y roles")
+    if redir:
+        return redir
+    if not ctx["is_admin"]:
+        ctx["title"] = "Mi cuenta"
+    users = db.query(AdminUser).order_by(AdminUser.id.asc()).all() if ctx["is_admin"] else []
+    ctx.update({
+        "users": users,
+        "roles": VALID_ROLES,
+        "current_user_id": ctx["admin"].id,
+    })
+    return render(request, "users.html", ctx)
+
+
+@router.post("/users/create")
+def user_create(
+    request: Request,
+    username: str = Form(...),
+    password: str = Form(...),
+    role: str = Form("viewer"),
+    is_active: str = Form(""),
+    db: Session = Depends(get_db),
+):
+    current, denied = require_role(request, db, "admin")
+    if denied:
+        return denied
+    name = username.strip()
+    role = role.strip().lower()
+    if not name:
+        return RedirectResponse("/users?error=" + quote("El usuario es obligatorio"), status_code=302)
+    if role not in VALID_ROLES:
+        return RedirectResponse("/users?error=" + quote("Rol inválido"), status_code=302)
+    if len(password) < 8:
+        return RedirectResponse("/users?error=" + quote("La contraseña debe tener al menos 8 caracteres"), status_code=302)
+    if db.query(AdminUser).filter(AdminUser.username == name).first():
+        return RedirectResponse("/users?error=" + quote("Ya existe ese usuario"), status_code=302)
+
+    db.add(AdminUser(
+        username=name,
+        password_hash=hash_password(password),
+        role=role,
+        is_active=is_active == "1",
+        created_at=utcnow(),
+    ))
+    db.commit()
+    return RedirectResponse("/users?msg=Usuario+creado", status_code=302)
+
+
+@router.post("/users/{user_id}/role")
+def user_set_role(
+    user_id: int,
+    request: Request,
+    role: str = Form(...),
+    db: Session = Depends(get_db),
+):
+    current, denied = require_role(request, db, "admin")
+    if denied:
+        return denied
+    target = db.query(AdminUser).filter(AdminUser.id == user_id).first()
+    role = role.strip().lower()
+    if not target or role not in VALID_ROLES:
+        return RedirectResponse("/users?error=" + quote("Usuario o rol inválido"), status_code=302)
+    if target.id == current.id:
+        return RedirectResponse("/users?error=" + quote("No puedes cambiar tu propio rol"), status_code=302)
+    if role != "admin" and target.role == "admin" and active_admin_count(db, target.id) == 0:
+        return RedirectResponse("/users?error=" + quote("No puedes quitar el último administrador activo"), status_code=302)
+    target.role = role
+    db.commit()
+    return RedirectResponse("/users?msg=Rol+actualizado", status_code=302)
+
+
+@router.post("/users/{user_id}/toggle")
+def user_toggle(user_id: int, request: Request, db: Session = Depends(get_db)):
+    current, denied = require_role(request, db, "admin")
+    if denied:
+        return denied
+    target = db.query(AdminUser).filter(AdminUser.id == user_id).first()
+    if not target:
+        return RedirectResponse("/users?error=" + quote("Usuario no encontrado"), status_code=302)
+    if target.id == current.id:
+        return RedirectResponse("/users?error=" + quote("No puedes desactivar tu propia cuenta"), status_code=302)
+    if target.is_active and target.role == "admin" and active_admin_count(db, target.id) == 0:
+        return RedirectResponse("/users?error=" + quote("No puedes desactivar el último administrador activo"), status_code=302)
+    target.is_active = not target.is_active
+    db.commit()
+    return RedirectResponse("/users?msg=Estado+actualizado", status_code=302)
+
+
+@router.post("/users/{user_id}/delete")
+def user_delete(user_id: int, request: Request, db: Session = Depends(get_db)):
+    current, denied = require_role(request, db, "admin")
+    if denied:
+        return denied
+    target = db.query(AdminUser).filter(AdminUser.id == user_id).first()
+    if not target:
+        return RedirectResponse("/users?error=" + quote("Usuario no encontrado"), status_code=302)
+    if target.id == current.id:
+        return RedirectResponse("/users?error=" + quote("No puedes eliminar tu propia cuenta"), status_code=302)
+    if target.is_active and target.role == "admin" and active_admin_count(db, target.id) == 0:
+        return RedirectResponse("/users?error=" + quote("No puedes eliminar el último administrador activo"), status_code=302)
+    db.delete(target)
+    db.commit()
+    return RedirectResponse("/users?msg=Usuario+eliminado", status_code=302)
+
+
+@router.post("/users/{user_id}/reset-password")
+def user_reset_password(
+    user_id: int,
+    request: Request,
+    new_password: str = Form(...),
+    db: Session = Depends(get_db),
+):
+    current, denied = require_role(request, db, "admin")
+    if denied:
+        return denied
+    target = db.query(AdminUser).filter(AdminUser.id == user_id).first()
+    if not target:
+        return RedirectResponse("/users?error=" + quote("Usuario no encontrado"), status_code=302)
+    if target.id == current.id:
+        return RedirectResponse("/users?error=" + quote("Usa 'Mi cuenta' para cambiar tu contraseña"), status_code=302)
+    if len(new_password) < 8:
+        return RedirectResponse("/users?error=" + quote("La contraseña debe tener al menos 8 caracteres"), status_code=302)
+    target.password_hash = hash_password(new_password)
+    db.commit()
+    return RedirectResponse("/users?msg=Contrase%C3%B1a+actualizada", status_code=302)
+
+
+@router.post("/users/me/password")
+def change_my_password(
+    request: Request,
+    current_password: str = Form(...),
+    new_password: str = Form(...),
+    db: Session = Depends(get_db),
+):
+    user, denied = require_role(request, db, "viewer")
+    if denied:
+        return denied
+    if not verify_password(current_password, user.password_hash):
+        return RedirectResponse("/users?error=" + quote("Contraseña actual incorrecta"), status_code=302)
+    if len(new_password) < 8:
+        return RedirectResponse("/users?error=" + quote("La contraseña debe tener al menos 8 caracteres"), status_code=302)
+    user.password_hash = hash_password(new_password)
+    db.commit()
+    return RedirectResponse("/?msg=Contrase%C3%B1a+actualizada", status_code=302)

@@ -6,7 +6,7 @@ from .models import AdminUser, Policy
 from .auth import hash_password
 from .routers import agents_api, panel
 
-app = FastAPI(title="usblock", version="0.1.0")
+app = FastAPI(title="usblock", version="0.3.0")
 
 # Static files
 static_dir = os.path.join(os.path.dirname(__file__), "static")

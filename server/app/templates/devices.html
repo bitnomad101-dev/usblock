@@ -2,29 +2,64 @@
 {% block content %}
 <div class="card">
   <div class="card-head">
-    <h3>Añadir dispositivo manualmente</h3>
-    <div class="muted small">Útil para preautorizar un USB antes de que el agente lo detecte. Use la clave estable del dispositivo.</div>
+    <div>
+      <h3>Añadir dispositivo manualmente</h3>
+      <p class="muted small card-subtitle">Preautoriza un USB antes de que el agente lo detecte. Completa la clave estable y, si la conoces, sus identificadores.</p>
+    </div>
+    <span class="badge badge-mode-allow_whitelist">Alta manual</span>
   </div>
-  <form method="post" action="/devices/create" class="form-grid">
-    <label>Clave del dispositivo *
-      <input class="input-sm" type="text" name="device_key" placeholder="USBSTOR\VID_0781&PID_5581\4C530001234567890123" required>
-    </label>
-    <label>VID<input class="input-sm" type="text" name="vid" placeholder="0781"></label>
-    <label>PID<input class="input-sm" type="text" name="pid" placeholder="5581"></label>
-    <label>Serial<input class="input-sm" type="text" name="serial" placeholder="4C530001234567890123"></label>
-    <label>Fabricante<input class="input-sm" type="text" name="vendor"></label>
-    <label>Modelo<input class="input-sm" type="text" name="model"></label>
-    <label>Descripción<input class="input-sm" type="text" name="description"></label>
-    <label>Clase<input class="input-sm" type="text" name="device_class" value="USBStorage"></label>
-    <label class="check"><input type="checkbox" name="has_serial" value="1" checked> Tiene serial válido</label>
-    <button class="btn btn-primary" type="submit">Añadir dispositivo</button>
+  {% if can_manage %}
+  <form method="post" action="/devices/create" class="form-grid form-grid--device">
+    <div class="field field--full">
+      <label class="field-label" for="device_key">Clave del dispositivo <span class="req">*</span></label>
+      <input id="device_key" class="input input--mono" type="text" name="device_key"
+             placeholder="USBSTOR\VID_0781&amp;PID_5581\4C530001234567890123" required autocomplete="off">
+      <span class="field-hint">Formato recomendado: <code>USBSTOR\VID_xxxx&amp;PID_yyyy\SERIAL</code></span>
+    </div>
+    <div class="field">
+      <label class="field-label" for="dev_vid">VID</label>
+      <input id="dev_vid" class="input input--mono" type="text" name="vid" placeholder="0781" maxlength="4">
+    </div>
+    <div class="field">
+      <label class="field-label" for="dev_pid">PID</label>
+      <input id="dev_pid" class="input input--mono" type="text" name="pid" placeholder="5581" maxlength="4">
+    </div>
+    <div class="field">
+      <label class="field-label" for="dev_serial">Serial</label>
+      <input id="dev_serial" class="input input--mono" type="text" name="serial" placeholder="4C530001234567890123">
+    </div>
+    <div class="field">
+      <label class="field-label" for="dev_vendor">Fabricante</label>
+      <input id="dev_vendor" class="input" type="text" name="vendor" placeholder="SanDisk">
+    </div>
+    <div class="field">
+      <label class="field-label" for="dev_model">Modelo</label>
+      <input id="dev_model" class="input" type="text" name="model" placeholder="Ultra Fit">
+    </div>
+    <div class="field">
+      <label class="field-label" for="dev_description">Descripción</label>
+      <input id="dev_description" class="input" type="text" name="description" placeholder="Memoria de soporte">
+    </div>
+    <div class="field">
+      <label class="field-label" for="dev_class">Clase</label>
+      <input id="dev_class" class="input input--mono" type="text" name="device_class" value="USBStorage">
+    </div>
+    <div class="field field--check">
+      <label class="check-line"><input type="checkbox" name="has_serial" value="1" checked> Tiene serial válido</label>
+    </div>
+    <div class="field field--actions">
+      <button class="btn btn-primary" type="submit">Añadir dispositivo</button>
+    </div>
   </form>
+  {% else %}
+  <p class="muted">Tu rol es de solo lectura. No puedes añadir dispositivos.</p>
+  {% endif %}
 </div>
 
 <div class="card mt">
   <div class="card-head">
     <h3>Dispositivos detectados</h3>
-    <div class="muted small">Los dispositivos se registran automáticamente cuando el agente los reporta.</div>
+    <p class="muted small card-subtitle">Los dispositivos se registran automáticamente cuando el agente los reporta o se añaden manualmente.</p>
   </div>
   <table class="table">
     <thead><tr><th>ID</th><th>Descripción</th><th>VID:PID</th><th>Serial</th><th>Último visto</th><th>Estado</th><th>Acción</th></tr></thead>
@@ -48,31 +83,35 @@
           {% else %}<span class="badge badge-pending">No autorizado</span>{% endif %}
         </td>
         <td>
-          {% if not d.allowed_global %}
-          <form method="post" action="/devices/{{d.id}}/allow" class="inline-form">
-            <input type="hidden" name="scope" value="global">
-            <input type="text" name="notes" placeholder="Nota / ticket" class="input-sm">
-            <select name="expires_hours" class="input-sm" title="Atajo de duración">
-              <option value="">Sin expiración</option>
-              <option value="1">1 hora</option>
-              <option value="4">4 horas</option>
-              <option value="8">8 horas</option>
-              <option value="24">24 horas</option>
-              <option value="168">7 días</option>
-              <option value="720">30 días</option>
-            </select>
-            <input type="datetime-local" name="expires_at" min="{{ now_input }}" class="input-sm" title="Fecha/hora UTC exacta (prevalece sobre el atajo)">
-            <button class="btn btn-sm btn-primary" type="submit">Autorizar global</button>
-          </form>
+          {% if can_manage %}
+            {% if not d.allowed_global %}
+            <form method="post" action="/devices/{{d.id}}/allow" class="inline-form">
+              <input type="hidden" name="scope" value="global">
+              <input type="text" name="notes" placeholder="Nota / ticket" class="input-sm">
+              <select name="expires_hours" class="input-sm" title="Atajo de duración">
+                <option value="">Sin expiración</option>
+                <option value="1">1 hora</option>
+                <option value="4">4 horas</option>
+                <option value="8">8 horas</option>
+                <option value="24">24 horas</option>
+                <option value="168">7 días</option>
+                <option value="720">30 días</option>
+              </select>
+              <input type="datetime-local" name="expires_at" min="{{ now_input }}" class="input-sm" title="Fecha/hora UTC exacta (prevalece sobre el atajo)">
+              <button class="btn btn-sm btn-primary" type="submit">Autorizar global</button>
+            </form>
+            {% else %}
+            <form method="post" action="/devices/{{d.id}}/revoke" class="inline-form">
+              <input type="hidden" name="scope" value="global">
+              <button class="btn btn-sm btn-danger" type="submit">Revocar global</button>
+            </form>
+            {% endif %}
+            <form method="post" action="/devices/{{d.id}}/delete" class="inline-form" onsubmit="return confirm('¿Eliminar este dispositivo del inventario?');">
+              <button class="btn btn-sm btn-danger" type="submit">Eliminar</button>
+            </form>
           {% else %}
-          <form method="post" action="/devices/{{d.id}}/revoke" class="inline-form">
-            <input type="hidden" name="scope" value="global">
-            <button class="btn btn-sm btn-danger" type="submit">Revocar global</button>
-          </form>
+            <span class="muted small">Solo lectura</span>
           {% endif %}
-          <form method="post" action="/devices/{{d.id}}/delete" class="inline-form" onsubmit="return confirm('¿Eliminar este dispositivo del inventario?');">
-            <button class="btn btn-sm btn-danger" type="submit">Eliminar</button>
-          </form>
         </td>
       </tr>
     {% else %}
@@ -105,17 +144,21 @@
           {% endif %}
         </td>
         <td>
-          {% if e.is_expired %}
-            <span class="muted small">Expirada</span>
+          {% if can_manage %}
+            {% if e.is_expired %}
+              <span class="muted small">Expirada</span>
+            {% else %}
+            <form method="post" action="/allowlist/{{e.id}}/revoke" class="inline-form">
+              <button class="btn btn-sm btn-danger" type="submit">Revocar</button>
+            </form>
+            {% endif %}
+            <form method="post" action="/allowlist/{{e.id}}/expiry" class="inline-form">
+              <input type="datetime-local" name="expires_at" min="{{ now_input }}" class="input-sm" title="Nueva expiración UTC; vacío = sin expiración">
+              <button class="btn btn-sm" type="submit">Fijar expiración</button>
+            </form>
           {% else %}
-          <form method="post" action="/allowlist/{{e.id}}/revoke" class="inline-form">
-            <button class="btn btn-sm btn-danger" type="submit">Revocar</button>
-          </form>
+            <span class="muted small">Solo lectura</span>
           {% endif %}
-          <form method="post" action="/allowlist/{{e.id}}/expiry" class="inline-form">
-            <input type="datetime-local" name="expires_at" min="{{ now_input }}" class="input-sm" title="Nueva expiración UTC; vacío = sin expiración">
-            <button class="btn btn-sm" type="submit">Fijar expiración</button>
-          </form>
         </td>
       </tr>
     {% else %}

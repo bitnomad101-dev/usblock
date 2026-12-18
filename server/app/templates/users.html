@@ -1,0 +1,146 @@
+{% extends "layout.html" %}
+{% block content %}
+{% if is_admin %}
+<div class="card">
+  <div class="card-head">
+    <div>
+      <h3>Cuentas del sistema</h3>
+      <div class="muted small">Los roles definen qué acciones puede realizar cada usuario en el panel.</div>
+    </div>
+    <span class="badge badge-mode-allow_whitelist">{{ users|length }} usuario{{ 's' if users|length != 1 else '' }}</span>
+  </div>
+
+  <table class="table">
+    <thead>
+      <tr><th>Usuario</th><th>Rol</th><th>Estado</th><th>Creado</th><th>Cambiar rol</th><th>Acciones</th></tr>
+    </thead>
+    <tbody>
+    {% for u in users %}
+      <tr>
+        <td>
+          <strong>{{ u.username }}</strong>
+          {% if u.id == current_user_id %}<span class="badge badge-enroll">tú</span>{% endif %}
+        </td>
+        <td>
+          {% if u.role == 'admin' %}<span class="badge badge-role-admin">admin</span>
+          {% elif u.role == 'operator' %}<span class="badge badge-role-operator">operator</span>
+          {% else %}<span class="badge badge-role-viewer">viewer</span>{% endif %}
+        </td>
+        <td>
+          {% if u.is_active %}<span class="badge badge-allowed"><span class="dot dot-ok"></span>Activo</span>
+          {% else %}<span class="badge badge-pending"><span class="dot dot-off"></span>Inactivo</span>{% endif %}
+        </td>
+        <td class="mono small">{{ u.created_at.strftime('%Y-%m-%d') if u.created_at else '-' }}</td>
+        <td>
+          {% if u.id == current_user_id %}
+            <span class="muted small">No editable</span>
+          {% else %}
+          <form method="post" action="/users/{{ u.id }}/role" class="inline-form">
+            <select name="role" class="input-sm">
+              {% for r in roles %}
+              <option value="{{ r }}" {% if u.role == r %}selected{% endif %}>{{ r }}</option>
+              {% endfor %}
+            </select>
+            <button class="btn btn-sm" type="submit">Guardar</button>
+          </form>
+          {% endif %}
+        </td>
+        <td>
+          {% if u.id == current_user_id %}
+            <span class="muted small">Gestiona tu cuenta más abajo</span>
+          {% else %}
+          <div class="action-stack">
+            <form method="post" action="/users/{{ u.id }}/toggle" class="inline-form">
+              <button class="btn btn-sm" type="submit">{{ 'Desactivar' if u.is_active else 'Activar' }}</button>
+            </form>
+            <form method="post" action="/users/{{ u.id }}/reset-password" class="inline-form">
+              <input type="password" name="new_password" class="input-sm" placeholder="Nueva contraseña" minlength="8" required>
+              <button class="btn btn-sm" type="submit">Reset</button>
+            </form>
+            <form method="post" action="/users/{{ u.id }}/delete" class="inline-form" onsubmit="return confirm('¿Eliminar al usuario {{ u.username }}?');">
+              <button class="btn btn-sm btn-danger" type="submit">Eliminar</button>
+            </form>
+          </div>
+          {% endif %}
+        </td>
+      </tr>
+    {% else %}
+      <tr><td colspan="6" class="muted">No hay usuarios.</td></tr>
+    {% endfor %}
+    </tbody>
+  </table>
+</div>
+
+{% endif %}
+
+{% if is_admin %}
+<div class="card mt">
+  <div class="card-head">
+    <div>
+      <h3>Nuevo usuario</h3>
+      <div class="muted small">La contraseña debe tener al menos 8 caracteres.</div>
+    </div>
+  </div>
+  <form method="post" action="/users/create" class="form-grid form-grid--users">
+    <div class="field field--wide">
+      <label class="field-label" for="new_username">Usuario</label>
+      <input id="new_username" class="input" type="text" name="username" placeholder="nombre.usuario" required autocomplete="off">
+    </div>
+    <div class="field">
+      <label class="field-label" for="new_password">Contraseña</label>
+      <input id="new_password" class="input" type="password" name="password" minlength="8" required autocomplete="new-password">
+    </div>
+    <div class="field">
+      <label class="field-label" for="new_role">Rol</label>
+      <select id="new_role" class="input" name="role">
+        <option value="viewer">viewer · solo lectura</option>
+        <option value="operator">operator · gestiona equipos/dispositivos/políticas</option>
+        <option value="admin">admin · acceso completo</option>
+      </select>
+    </div>
+    <div class="field field--check">
+      <label class="check-line"><input type="checkbox" name="is_active" value="1" checked> Cuenta activa</label>
+    </div>
+    <div class="field field--actions">
+      <button class="btn btn-primary" type="submit">Crear usuario</button>
+    </div>
+  </form>
+</div>
+{% endif %}
+
+<div class="card mt">
+  <div class="card-head">
+    <div>
+      <h3>Mi contraseña</h3>
+      <div class="muted small">Actualiza tu propia contraseña sin salir de la sesión.</div>
+    </div>
+  </div>
+  <form method="post" action="/users/me/password" class="form-grid form-grid--users">
+    <div class="field">
+      <label class="field-label" for="current_password">Contraseña actual</label>
+      <input id="current_password" class="input" type="password" name="current_password" required autocomplete="current-password">
+    </div>
+    <div class="field">
+      <label class="field-label" for="my_new_password">Contraseña nueva</label>
+      <input id="my_new_password" class="input" type="password" name="new_password" minlength="8" required autocomplete="new-password">
+    </div>
+    <div class="field field--actions">
+      <button class="btn" type="submit">Actualizar contraseña</button>
+    </div>
+  </form>
+</div>
+
+{% if is_admin %}
+<div class="card mt">
+  <div class="card-head"><h3>Permisos por rol</h3></div>
+  <table class="table">
+    <thead><tr><th>Rol</th><th>Ver panel</th><th>Gestionar equipos, dispositivos y políticas</th><th>Gestionar usuarios</th></tr></thead>
+    <tbody>
+      <tr><td><span class="badge badge-role-viewer">viewer</span></td><td>Sí</td><td>No</td><td>No</td></tr>
+      <tr><td><span class="badge badge-role-operator">operator</span></td><td>Sí</td><td>Sí</td><td>No</td></tr>
+      <tr><td><span class="badge badge-role-admin">admin</span></td><td>Sí</td><td>Sí</td><td>Sí</td></tr>
+    </tbody>
+  </table>
+</div>
+{% endif %}
+{% endblock %}

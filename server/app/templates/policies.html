@@ -14,10 +14,14 @@
           <td>{{ 'Sí' if p.is_default else '-' }}</td>
           <td>{{ p.agents|length }}</td>
           <td>
-            {% if not p.is_default %}
+            {% if can_manage and not p.is_default %}
             <form method="post" action="/policies/{{p.id}}/default" class="inline-form">
               <button class="btn btn-sm" type="submit">Hacer por defecto</button>
             </form>
+            {% elif p.is_default %}
+              <span class="badge badge-allowed">Por defecto</span>
+            {% else %}
+              <span class="muted small">Solo lectura</span>
             {% endif %}
           </td>
         </tr>
@@ -28,6 +32,7 @@
     </table>
   </div>
 
+  {% if can_manage %}
   <div class="card">
     <div class="card-head"><h3>Nueva política</h3></div>
     <form method="post" action="/policies/create" class="form">
@@ -60,5 +65,6 @@
       </ul>
     </div>
   </div>
+  {% endif %}
 </div>
 {% endblock %}

@@ -4,29 +4,48 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>Login - usblock</title>
+  <script>
+    (function () {
+      try {
+        var theme = localStorage.getItem('usblock-theme');
+        if (theme !== 'light' && theme !== 'dark') {
+          theme = window.matchMedia && window.matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light';
+        }
+        document.documentElement.setAttribute('data-theme', theme);
+      } catch (e) {
+        document.documentElement.setAttribute('data-theme', 'light');
+      }
+    })();
+  </script>
   <link rel="stylesheet" href="/static/style.css">
+  <script src="/static/theme.js" defer></script>
 </head>
 <body class="login-body">
   <div class="login-card">
+    <button type="button" class="theme-toggle" data-theme-toggle aria-label="Cambiar tema" title="Cambiar tema">
+      <span class="theme-icon theme-icon-sun" aria-hidden="true">☀</span>
+      <span class="theme-icon theme-icon-moon" aria-hidden="true">☾</span>
+      <span class="theme-toggle-label" data-theme-toggle-label>Oscuro</span>
+    </button>
     <div class="brand brand-login">
       <div class="brand-mark">U</div>
       <div>
         <div class="brand-name">usblock</div>
-        <div class="brand-sub">Panel de administración</div>
+        <div class="brand-sub">Panel de control</div>
       </div>
     </div>
     <h2>Iniciar sesión</h2>
     {% if error %}<div class="alert alert-err">{{ error }}</div>{% endif %}
     <form method="post" action="/login" class="form">
-      <label>Usuario
-        <input type="text" name="username" required autofocus>
+      <label for="username">Usuario
+        <input id="username" type="text" name="username" required autofocus autocomplete="username">
       </label>
-      <label>Contraseña
-        <input type="password" name="password" required>
+      <label for="password">Contraseña
+        <input id="password" type="password" name="password" required autocomplete="current-password">
       </label>
       <button type="submit" class="btn btn-primary btn-block">Entrar</button>
     </form>
-    <p class="muted small mt">Acceso restringido a administradores.</p>
+    <p class="muted small mt">Acceso restringido a usuarios autorizados.</p>
   </div>
 </body>
 </html>

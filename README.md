@@ -84,6 +84,22 @@ En **Dispositivos** se puede:
 
 Las autorizaciones vencidas dejan de enviarse a los agentes automáticamente en el siguiente heartbeat (`GET/POST /api/agent/...`), sin necesidad de desactivar la fila manualmente.
 
+## Usuarios y roles
+
+El panel soporta varias cuentas con tres roles:
+
+| Rol | Puede ver | Puede gestionar |
+| --- | --- | --- |
+| `viewer` | Dashboard, equipos, dispositivos, políticas y eventos | Solo cambiar su propia contraseña |
+| `operator` | Todo lo anterior | Equipos, dispositivos, allowlist y políticas |
+| `admin` | Todo lo anterior | También usuarios, roles y contraseñas |
+
+En **Usuarios y roles** (solo visible para `admin`) se pueden crear cuentas, cambiar roles, activar/desactivar usuarios, restablecer contraseñas y eliminar cuentas. No se puede desactivar, degradar ni eliminar la última cuenta `admin` activa, ni gestionar la propia cuenta desde esas acciones. Todos los usuarios tienen **Mi cuenta** en la navegación para cambiar su contraseña. La sesión queda invalidada en cuanto la cuenta se desactiva o se elimina.
+
+## Tema claro y oscuro
+
+El panel detecta la preferencia del sistema la primera vez y guarda el cambio en `localStorage` (`usblock-theme`). El botón **Claro/Oscuro** de la barra superior (también disponible en el login) alterna entre ambos temas sin recargar la página.
+
 ## Modos de política
 
 - `block`: bloquea almacenamiento USB.
@@ -126,7 +142,8 @@ MVP funcional inicial:
 - [x] Protección del servicio del agente (guard + tarea SYSTEM)
 - [x] Restablecimiento de acceso USB al desinstalar
 - [x] Empaquetado MSI / wizard para Windows x64 y x86
-- [ ] Roles de admin (modelo listo, UI pendiente)
+- [x] Usuarios y roles (`viewer`, `operator`, `admin`) con permisos aplicados en el panel
+- [x] Tema claro/oscuro con preferencia persistente
 - [ ] Integración AD/LDAP
 - [ ] Notificaciones (correo/webhook)
 
