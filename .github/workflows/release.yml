@@ -121,6 +121,11 @@ jobs:
           New-Item -ItemType Directory -Force -Path artifacts/dist | Out-Null
           Copy-Item agent/publish/wizard-win-${{ matrix.arch }}/UsblockAgent-SetupWizard.exe artifacts/dist/UsblockAgent-SetupWizard-${{ matrix.arch }}.exe -Force
 
+      - name: Install WiX Toolset (for WixSharp v4)
+        run: |
+          dotnet tool install --global wix --version 5.0.2
+          wix --version
+
       - name: Build MSI + Setup EXE (WixSharp)
         env:
           USBLOCK_PUBLISH_DIR: ${{ github.workspace }}/agent/publish/win-${{ matrix.arch }}
